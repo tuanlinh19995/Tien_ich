@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark" data-btn-style="glass">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>App Hub — Trung tâm Ứng dụng Offline</title>
+  <style>
+    /* =====================================================================
+       1. BIẾN CSS & THIẾT LẬP CƠ BẢN (THEMES & VARIABLES)
+       ===================================================================== */
+    :root {
+      --accent: #3b82f6;
+      --accent-rgb: 59, 130, 246;
+      --radius: 16px;
+      --grid-min: 190px;
+      --bg-blur: 8px;
+      --overlay-opacity: 0.35;
+      --bg-size: cover;
+      --bg-position: center;
+
+      /* Dark mode (mặc định) */
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --surface: rgba(15, 23, 42, 0.72);
+      --surface-solid: #0f172a;
+      --border: rgba(255, 255, 255, 0.14);
+      --neu-bg: #1e293b;
+      --neu-shadow-dark: #0f172a;
+      --neu-shadow-light: #2d3d56;
+      --overlay-color: 2, 6, 23;
+      --base-bg: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #090d16 100%);
+    }
+
+    html[data-theme="light"] {
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --surface: rgba(255, 255, 255, 0.78);
+      --surface-solid: #f8fafc;
+      --border: rgba(15, 23, 42, 0.12);
+      --neu-bg: #e2e8f0;
+      --neu-shadow-dark: #cbd5e1;
+      --neu-shadow-light: #f8fafc;
+      --overlay-color: 241, 245, 249;
+      --base-bg: linear-gradient(135deg, #e2e8f0 0%, #f8fafc 50%, #dbeafe 100%);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-color: #0f172a;
+      line-height: 1.45;
+    }
+
+    /* Lớp nền ảnh / gradient + độ mờ */
+    #bg-layer {
+      position: fixed;
+      inset: -24px;
+      z-index: -2;
+      background: var(--base-bg);
+      background-size: var(--bg-size);
+      background-position: var(--bg-position);
+      background-repeat: no-repeat;
+      filter: blur(var(--bg-blur));
+      transition: filter 0.25s ease, background-image 0.25s ease;
+    }
+
+    /* Lớp phủ tối/sáng giúp chữ dễ đọc */
+    #bg-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-color: rgba(var(--overlay-color), var(--overlay-opacity));
+      transition: background-color 0.25s ease;
+    }
+
+    /* Preset nền có sẵn (Offline CSS) */
+    .preset-gradient {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 45%, #311042 100%) !important;
+    }
+    .preset-midnight {
+      background: radial-gradient(circle at 20% 20%, #1d4ed8 0%, #0b1120 45%, #020617 100%) !important;
+    }
+    .preset-forest {
+      background: linear-gradient(145deg, #052e16 0%, #064e3b 40%, #022c22 100%) !important;
+    }
+    .preset-light {
+      background: linear-gradient(135deg, #f8fafc 0%, #e0f2fe 50%, #ede9fe 100%) !important;
+    }
+    .preset-cyber {
+      background-color: #05070e !important;
+      background-image:
+        linear-gradient(rgba(var(--accent-rgb), 0.18) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(var(--accent-rgb), 0.18) 1px, transparent 1px),
+        radial-gradient(circle at 50% 0%, rgba(var(--accent-rgb), 0.28), transparent 65%) !important;
+      background-size: 40px 40px, 40px 40px, 100% 100% !important;
+    }
+
+    /* =====================================================================
+       2. LAYOUT CHÍNH & HEADER
+       ===================================================================== */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 18px 60px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 26px;
+      padding: 14px 18px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: calc(var(--radius) * 0.75);
+      background: var(--accent);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.45);
+    }
+
+    .brand h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Nút chung */
+    .btn {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-main);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #ef4444;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .btn-icon {
+      padding: 9px 11px;
+      font-size: 1.05rem;
+    }
+
+    /* =====================================================================
+       3. LƯỚI ỨNG DỤNG (RESPONSIVE GRID)
+       ===================================================================== */
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--grid-min), 1fr));
+      gap: 18px;
+    }
+
+    @media (max-width: 600px) {
+      .app-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 12px;
+      }
+      .container {
+        padding: 14px 12px 48px;
+      }
+      .app-card {
+        padding: 14px 12px !important;
+      }
+      .app-icon {
+        width: 46px !important;
+        height: 46px !important;
+        font-size: 24px !important;
+      }
+    }
+
+    .app-card {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 18px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+
+    .app-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .app-card-top {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .app-icon {
+      width: 54px;
+      height: 54px;
+      border-radius: calc(var(--radius) * 0.78);
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+      flex-shrink: 0;
+    }
+
+    .app-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0.75;
+      transition: opacity 0.2s;
+    }
+
+    .app-card:hover .app-actions {
+      opacity: 1;
+    }
+
+    .card-mini-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    html[data-theme="light"] .card-mini-btn {
+      background: rgba(255, 255, 255, 0.85);
+    }
+
+    .card-mini-btn:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      transform: scale(1.08);
+    }
+
+    .app-title {
+      font-size: 1rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .app-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .app-path {
+      margin-top: auto;
+      padding-top: 4px;
+      font-size: 0.7rem;
+      color: var(--accent);
+      opacity: 0.9;
+      word-break: break-all;
+    }
+
+    /* Ô chờ thêm app mới (Plug-and-Play Slot) */
+    .slot-card {
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: 158px;
+      border: 2px dashed rgba(var(--accent-rgb), 0.5) !important;
+      background: rgba(var(--accent-rgb), 0.06) !important;
+      box-shadow: none !important;
+    }
+
+    .slot-card:hover {
+      background: rgba(var(--accent-rgb), 0.14) !important;
+      border-color: var(--accent) !important;
+    }
+
+    .slot-plus {
+      font-size: 30px;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    /* =====================================================================
+       4. 5 PHONG CÁCH NÚT / THẺ APP (BUTTON STYLE DIVERSITY)
+       ===================================================================== */
+    /* 1. Glassmorphism (Kính mờ) */
+    html[data-btn-style="glass"] .app-card:not(.slot-card),
+    html[data-btn-style="glass"] .btn:not(.btn-primary):not(.btn-danger) {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+
+    /* 2. Neumorphism (Nổi mềm) */
+    html[data-btn-style="neu"] .app-card:not(.slot-card),
+    html[data-btn-style="neu"] .btn:not(.btn-primary):not(.btn-danger) {
+      background: var(--neu-bg);
+      border: 1px solid transparent;
+      box-shadow: 6px 6px 14px var(--neu-shadow-dark), -6px -6px 14px var(--neu-shadow-light);
+    }
+    html[data-btn-style="neu"] .app-card:not(.slot-card):active,
+    html[data-btn-style="neu"] .btn:not(.btn-primary):not(.btn-danger):active {
+      box-shadow: inset 4px 4px 10px var(--neu-shadow-dark), inset -4px -4px 10px var(--neu-shadow-light);
+    }
+
+    /* 3. Neon Cyberpunk */
+    html[data-btn-style="neon"] .app-card:not(.slot-card),
+    html[data-btn-style="neon"] .btn:not(.btn-primary):not(.btn-danger) {
+      background: rgba(9, 13, 24, 0.88);
+      color: #f8fafc;
+      border: 1.5px solid var(--accent);
+      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.35), inset 0 0 10px rgba(var(--accent-rgb), 0.15);
+    }
+    html[data-btn-style="neon"] .app-card:not(.slot-card):hover,
+    html[data-btn-style="neon"] .btn:not(.btn-primary):not(.btn-danger):hover {
+      box-shadow: 0 0 22px rgba(var(--accent-rgb), 0.72), inset 0 0 14px rgba(var(--accent-rgb), 0.25);
+    }
+
+    /* 4. Minimal Flat (Phẳng tối giản) */
+    html[data-btn-style="flat"] .app-card:not(.slot-card),
+    html[data-btn-style="flat"] .btn:not(.btn-primary):not(.btn-danger) {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      box-shadow: none;
+    }
+
+    /* 5. 3D Tactile (Nút bấm nổi có cạnh dưới) */
+    html[data-btn-style="tactile"] .app-card:not(.slot-card),
+    html[data-btn-style="tactile"] .btn:not(.btn-primary):not(.btn-danger) {
+      background: var(--surface-solid);
+      border: 1.5px solid var(--border);
+      border-bottom: 5px solid var(--accent);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+    }
+    html[data-btn-style="tactile"] .app-card:not(.slot-card):active,
+    html[data-btn-style="tactile"] .btn:not(.btn-primary):not(.btn-danger):active {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+    }
+
+    /* =====================================================================
+       5. HIỆU ỨNG TƯƠNG TÁC KHI ẤN NÚT (CLICK EFFECTS)
+       ===================================================================== */
+    /* Ripple */
+    .fx-ripple {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      background: rgba(255, 255, 255, 0.45);
+      pointer-events: none;
+      animation: rippleAnim 0.55s ease-out forwards;
+    }
+    @keyframes rippleAnim {
+      to {
+        transform: scale(4);
+        opacity: 0;
+      }
+    }
+
+    /* Bounce / Spring */
+    .fx-bounce {
+      animation: bounceAnim 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes bounceAnim {
+      0% { transform: scale(1); }
+      30% { transform: scale(0.89); }
+      65% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    /* Pulse Glow */
+    .fx-glow {
+      animation: glowAnim 0.5s ease-out;
+    }
+    @keyframes glowAnim {
+      0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.9); }
+      100% { box-shadow: 0 0 0 18px rgba(var(--accent-rgb), 0); }
+    }
+
+    /* 3D Press */
+    .fx-press {
+      animation: pressAnim 0.24s ease;
+    }
+    @keyframes pressAnim {
+      0% { transform: translateY(0) scale(1); }
+      45% { transform: translateY(5px) scale(0.96); }
+      100% { transform: translateY(0) scale(1); }
+    }
+
+    /* Particles */
+    .fx-particle {
+      position: fixed;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      background: var(--accent);
+      transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.55s ease;
+    }
+
+    /* =====================================================================
+       6. BẢNG CÀI ĐẶT GIAO DIỆN (THEME DRAWER)
+       ===================================================================== */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.48);
+      backdrop-filter: blur(2px);
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(370px, 94vw);
+      height: 100vh;
+      background: var(--surface-solid);
+      color: var(--text-main);
+      border-left: 1px solid var(--border);
+      z-index: 101;
+      transform: translateX(100%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      box-shadow: -10px 0 36px rgba(0, 0, 0, 0.35);
+    }
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .drawer-body {
+      padding: 16px 18px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .setting-group h3 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .chip-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .chip {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(128, 128, 128, 0.08);
+      color: var(--text-main);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.18s, background 0.18s;
+    }
+    .chip.active {
+      border-color: var(--accent);
+      background: rgba(var(--accent-rgb), 0.18);
+      color: var(--accent);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .field label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .field input[type="text"],
+    .field input[type="url"],
+    .field textarea,
+    .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(128, 128, 128, 0.1);
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .field input:focus,
+    .field textarea:focus,
+    .field select:focus {
+      border-color: var(--accent);
+    }
+
+    .field input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .color-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .color-dot.active {
+      border-color: var(--text-main);
+      transform: scale(1.12);
+    }
+
+    /* =====================================================================
+       7. MODAL THÊM / SỬA APP
+       ===================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      display: none;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: grid;
+    }
+
+    .modal {
+      width: min(440px, 100%);
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+    }
+    .modal h2 {
+      font-size: 1.15rem;
+      margin-bottom: 14px;
+    }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    /* =====================================================================
+       8. KHUNG IFRAME TOÀN MÀN HÌNH & THANH ĐIỀU HƯỚNG NỔI
+       ===================================================================== */
+    #app-viewer {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: #000;
+      display: none;
+      flex-direction: column;
+    }
+    #app-viewer.open {
+      display: flex;
+    }
+    #app-iframe {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+    }
+
+    .floating-nav {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 510;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .floating-nav .nav-btn {
+      border: none;
+      background: transparent;
+      color: #f8fafc;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .floating-nav .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .floating-nav .nav-btn.home {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Toast thông báo */
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--surface-solid);
+      color: var(--text-main);
+      border: 1px solid var(--accent);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      z-index: 999;
+      opacity: 0;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <!-- Lớp ảnh nền & lớp phủ tối/sáng -->
+  <div id="bg-layer"></div>
+  <div id="bg-overlay"></div>
+
+  <!-- Giao diện chính -->
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">🚀</div>
+        <div>
+          <h1>App Hub Offline</h1>
+          <p>Trung tâm điều khiển ứng dụng cá nhân</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="btn btn-primary" onclick="openAppModal()">+ Thêm App mới</button>
+        <button class="btn" onclick="exportConfig()" title="Xuất cấu hình JSON">📤 Xuất</button>
+        <button class="btn" onclick="document.getElementById('import-file').click()" title="Nhập cấu hình JSON">📥 Nhập</button>
+        <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importConfig(event)" />
+        <button class="btn btn-icon" id="theme-toggle-btn" onclick="toggleDarkLight()" title="Đổi Sáng / Tối">🌙</button>
+        <button class="btn btn-icon" onclick="openDrawer()" title="Cài đặt Giao diện">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Lưới chứa các thẻ App và ô chờ -->
+    <main class="app-grid" id="app-grid"></main>
+  </div>
+
+  <!-- Bảng Cài đặt Giao diện (Theme Drawer) -->
+  <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDrawer()"></div>
+  <aside class="drawer" id="theme-drawer">
+    <div class="drawer-header">
+      <h2>⚙️ Cài đặt Giao diện</h2>
+      <button class="btn btn-icon" onclick="closeDrawer()">✕</button>
+    </div>
+    <div class="drawer-body">
+      <!-- 1. Chế độ Sáng / Tối -->
+      <div class="setting-group">
+        <h3>Chế độ hiển thị</h3>
+        <div class="chip-grid">
+          <div class="chip" data-set-theme="dark" onclick="setTheme('dark')">🌙 Tối (Dark)</div>
+          <div class="chip" data-set-theme="light" onclick="setTheme('light')">☀️ Sáng (Light)</div>
+        </div>
+      </div>
+
+      <!-- 2. Ảnh nền -->
+      <div class="setting-group">
+        <h3>Ảnh nền (Background)</h3>
+        <div class="chip-grid" style="margin-bottom:10px">
+          <div class="chip" data-preset="gradient" onclick="setBgPreset('gradient')">Gradient tối</div>
+          <div class="chip" data-preset="midnight" onclick="setBgPreset('midnight')">Xanh đêm</div>
+          <div class="chip" data-preset="forest" onclick="setBgPreset('forest')">Rừng sâu</div>
+          <div class="chip" data-preset="light" onclick="setBgPreset('light')">Sáng tối giản</div>
+          <div class="chip" data-preset="cyber" onclick="setBgPreset('cyber')">Cyber Grid</div>
+        </div>
+
+        <div class="field">
+          <label>Tải ảnh từ thiết bị (tối đa ~3MB)</label>
+          <input type="file" id="bg-file-input" accept="image/*" onchange="handleBgUpload(event)" />
+        </div>
+        <div class="field">
+          <label>Hoặc dán link ảnh (URL / đường dẫn nội bộ)</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="bg-url-input" placeholder="https://... hoặc ./bg.jpg" />
+            <button class="btn" onclick="applyBgUrl()">Áp dụng</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Độ mờ nền (Blur) <span id="val-blur">8px</span></label>
+          <input type="range" id="range-blur" min="0" max="20" value="8" oninput="updateBgSliders()" />
+        </div>
+        <div class="field">
+          <label>Độ tối lớp phủ (Overlay) <span id="val-overlay">35%</span></label>
+          <input type="range" id="range-overlay" min="0" max="80" value="35" oninput="updateBgSliders()" />
+        </div>
+        <div class="field">
+          <label>Chế độ hiển thị ảnh</label>
+          <select id="bg-fit-select" onchange="updateBgSliders()">
+            <option value="cover">Cover (Phủ kín)</option>
+            <option value="contain">Contain (Vừa khung)</option>
+            <option value="center">Center (Giữa nguyên gốc)</option>
+          </select>
+        </div>
+        <button class="btn" style="width:100%" onclick="resetBgDefault()">↺ Khôi phục nền mặc định</button>
+      </div>
+
+      <!-- 3. Kiểu dáng nút / thẻ app -->
+      <div class="setting-group">
+        <h3>Kiểu dáng Thẻ &amp; Nút</h3>
+        <div class="chip-grid" style="margin-bottom:10px">
+          <div class="chip" data-style="glass" onclick="setBtnStyle('glass')">Glassmorphism</div>
+          <div class="chip" data-style="neu" onclick="setBtnStyle('neu')">Neumorphism</div>
+          <div class="chip" data-style="neon" onclick="setBtnStyle('neon')">Neon Cyberpunk</div>
+          <div class="chip" data-style="flat" onclick="setBtnStyle('flat')">Minimal Flat</div>
+          <div class="chip" data-style="tactile" onclick="setBtnStyle('tactile')">3D Tactile</div>
+        </div>
+
+        <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:6px">Độ bo góc</label>
+        <div class="chip-grid-3" style="margin-bottom:10px">
+          <div class="chip" data-radius="4" onclick="setRadius(4)">Vuông (4px)</div>
+          <div class="chip" data-radius="12" onclick="setRadius(12)">Vừa (12px)</div>
+          <div class="chip" data-radius="24" onclick="setRadius(24)">Tròn (24px)</div>
+        </div>
+
+        <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:6px">Kích thước lưới</label>
+        <div class="chip-grid-3" style="margin-bottom:10px">
+          <div class="chip" data-grid="150" onclick="setGridSize(150)">Nhỏ</div>
+          <div class="chip" data-grid="190" onclick="setGridSize(190)">Vừa</div>
+          <div class="chip" data-grid="240" onclick="setGridSize(240)">Lớn</div>
+        </div>
+
+        <label style="font-size:0.8rem;color:var(--text-muted);display:block;margin-bottom:6px">Màu nhấn chủ đạo</label>
+        <div class="color-row">
+          <div class="color-dot" style="background:#3b82f6" onclick="setAccent('#3b82f6')" title="Xanh dương"></div>
+          <div class="color-dot" style="background:#14b8a6" onclick="setAccent('#14b8a6')" title="Xanh ngọc"></div>
+          <div class="color-dot" style="background:#a855f7" onclick="setAccent('#a855f7')" title="Tím"></div>
+          <div class="color-dot" style="background:#f97316" onclick="setAccent('#f97316')" title="Cam"></div>
+          <div class="color-dot" style="background:#ef4444" onclick="setAccent('#ef4444')" title="Đỏ"></div>
+          <input type="color" id="accent-picker" value="#3b82f6" onchange="setAccent(this.value)" style="width:32px;height:32px;border:none;background:none;cursor:pointer" />
+        </div>
+      </div>
+
+      <!-- 4. Hiệu ứng khi ấn nút -->
+      <div class="setting-group">
+        <h3>Hiệu ứng khi ấn nút</h3>
+        <div class="chip-grid" style="margin-bottom:10px">
+          <div class="chip" data-fx="ripple" onclick="setClickFx('ripple')">Ripple (Sóng)</div>
+          <div class="chip" data-fx="bounce" onclick="setClickFx('bounce')">Bounce (Nhún)</div>
+          <div class="chip" data-fx="particles" onclick="setClickFx('particles')">Particles (Hạt nổ)</div>
+          <div class="chip" data-fx="glow" onclick="setClickFx('glow')">Pulse Glow</div>
+          <div class="chip" data-fx="press" onclick="setClickFx('press')">3D Press</div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-bottom:10px" id="test-fx-btn">✨ Bấm để thử hiệu ứng</button>
+
+        <div class="chip-grid">
+          <div class="chip" data-sound="true" onclick="setSound(true)">🔊 Bật âm click</div>
+          <div class="chip" data-sound="false" onclick="setSound(false)">🔇 Tắt âm click</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Modal Thêm / Sửa App -->
+  <div class="modal-backdrop" id="app-modal">
+    <div class="modal">
+      <h2 id="modal-title">Thêm ứng dụng mới</h2>
+      <input type="hidden" id="edit-app-id" />
+      <div class="field">
+        <label>Tên ứng dụng *</label>
+        <input type="text" id="app-name" placeholder="VD: Ghi chú nhanh" required />
+      </div>
+      <div class="field">
+        <label>Mô tả ngắn</label>
+        <input type="text" id="app-desc" placeholder="VD: Quản lý việc cần làm offline" />
+      </div>
+      <div class="chip-grid" style="margin-bottom:10px">
+        <div class="field" style="margin:0">
+          <label>Icon (Emoji)</label>
+          <input type="text" id="app-icon" value="📦" maxlength="4" />
+        </div>
+        <div class="field" style="margin:0">
+          <label>Màu nhấn thẻ</label>
+          <input type="color" id="app-color" value="#3b82f6" style="width:100%;height:38px;border:none;background:none;cursor:pointer" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Đường dẫn file HTML hoặc URL *</label>
+        <input type="text" id="app-url" placeholder="./apps/ten_app.html hoặc https://..." required />
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeAppModal()">Hủy</button>
+        <button class="btn btn-primary" onclick="saveApp()">Lưu ứng dụng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Khung Iframe toàn màn hình -->
+  <div id="app-viewer">
+    <iframe id="app-iframe" src="about:blank"></iframe>
+    <div class="floating-nav">
+      <button class="nav-btn home" onclick="closeAppViewer()">⬅ Menu</button>
+      <button class="nav-btn" onclick="reloadAppViewer()">↻ Tải lại</button>
+      <button class="nav-btn" onclick="openAppNewTab()">↗ Tab mới</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    /* =====================================================================
+       1. CẤU HÌNH MẶC ĐỊNH & LƯU TRỮ LOCALSTORAGE
+       ===================================================================== */
+    const STORAGE_KEY = 'offline_app_hub_v1';
+
+    const DEFAULT_CONFIG = {
+      apps: [
+        {
+          id: 'demo-1',
+          name: 'Máy tính bỏ túi',
+          desc: 'Ví dụ ô ứng dụng mẫu (sửa đường dẫn để dùng)',
+          icon: '🧮',
+          color: '#3b82f6',
+          url: './apps/calculator.html'
+        },
+        {
+          id: 'demo-2',
+          name: 'Ghi chú cá nhân',
+          desc: 'Lưu ý tưởng nhanh chóng trong trình duyệt',
+          icon: '📝',
+          color: '#14b8a6',
+          url: './apps/notes.html'
+        },
+        {
+          id: 'demo-3',
+          name: 'Đồng hồ Pomodoro',
+          desc: 'Tập trung làm việc theo chu kỳ 25 phút',
+          icon: '⏱️',
+          color: '#f97316',
+          url: './apps/pomodoro.html'
+        }
+      ],
+      settings: {
+        theme: 'dark',
+        btnStyle: 'glass',
+        radius: 16,
+        gridMin: 190,
+        accent: '#3b82f6',
+        clickFx: 'ripple',
+        sound: true,
+        bgType: 'preset',   // 'preset' | 'url' | 'data'
+        bgValue: 'gradient',
+        bgBlur: 8,
+        overlayOpacity: 35,
+        bgFit: 'cover'
+      }
+    };
+
+    let config = loadConfig();
+    let currentAppUrl = '';
+    let audioCtx = null;
+
+    /** Tải cấu hình từ localStorage (nếu chưa có thì dùng mặc định) */
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+        const parsed = JSON.parse(raw);
+        return {
+          apps: Array.isArray(parsed.apps) ? parsed.apps : DEFAULT_CONFIG.apps,
+          settings: { ...DEFAULT_CONFIG.settings, ...(parsed.settings || {}) }
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      }
+    }
+
+    /** Lưu toàn bộ cấu hình vào localStorage */
+    function saveConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+        return true;
+      } catch (e) {
+        showToast('⚠️ Bộ nhớ localStorage đầy! Hãy giảm kích thước ảnh nền.');
+        return false;
+      }
+    }
+
+    /** Chuyển mã màu HEX sang chuỗi RGB (vd: "59, 130, 246") */
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
+      return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+    }
+
+    /* =====================================================================
+       2. ÁP DỤNG GIAO DIỆN & ẢNH NỀN
+       ===================================================================== */
+    function applySettings() {
+      const s = config.settings;
+      const html = document.documentElement;
+      html.setAttribute('data-theme', s.theme);
+      html.setAttribute('data-btn-style', s.btnStyle);
+
+      html.style.setProperty('--radius', s.radius + 'px');
+      html.style.setProperty('--grid-min', s.gridMin + 'px');
+      html.style.setProperty('--accent', s.accent);
+      html.style.setProperty('--accent-rgb', hexToRgb(s.accent));
+      html.style.setProperty('--bg-blur', s.bgBlur + 'px');
+      html.style.setProperty('--overlay-opacity', (s.overlayOpacity / 100).toString());
+      html.style.setProperty('--bg-size', s.bgFit === 'center' ? 'auto' : s.bgFit);
+      html.style.setProperty('--bg-position', 'center');
+
+      // Cập nhật lớp nền
+      const bgLayer = document.getElementById('bg-layer');
+      bgLayer.className = '';
+      if (s.bgType === 'preset') {
+        bgLayer.style.backgroundImage = '';
+        bgLayer.classList.add('preset-' + s.bgValue);
+      } else {
+        bgLayer.style.backgroundImage = `url("${s.bgValue}")`;
+      }
+
+      // Đồng bộ UI trong Drawer
+      document.getElementById('theme-toggle-btn').textContent = s.theme === 'dark' ? '🌙' : '☀️';
+      document.getElementById('range-blur').value = s.bgBlur;
+      document.getElementById('val-blur').textContent = s.bgBlur + 'px';
+      document.getElementById('range-overlay').value = s.overlayOpacity;
+      document.getElementById('val-overlay').textContent = s.overlayOpacity + '%';
+      document.getElementById('bg-fit-select').value = s.bgFit;
+      document.getElementById('accent-picker').value = s.accent;
+
+      document.querySelectorAll('[data-set-theme]').forEach(el =>
+        el.classList.toggle('active', el.dataset.setTheme === s.theme));
+      document.querySelectorAll('[data-preset]').forEach(el =>
+        el.classList.toggle('active', s.bgType === 'preset' && el.dataset.preset === s.bgValue));
+      document.querySelectorAll('[data-style]').forEach(el =>
+        el.classList.toggle('active', el.dataset.style === s.btnStyle));
+      document.querySelectorAll('[data-radius]').forEach(el =>
+        el.classList.toggle('active', Number(el.dataset.radius) === Number(s.radius)));
+      document.querySelectorAll('[data-grid]').forEach(el =>
+        el.classList.toggle('active', Number(el.dataset.grid) === Number(s.gridMin)));
+      document.querySelectorAll('[data-fx]').forEach(el =>
+        el.classList.toggle('active', el.dataset.fx === s.clickFx));
+      document.querySelectorAll('[data-sound]').forEach(el =>
+        el.classList.toggle('active', String(el.dataset.sound) === String(s.sound)));
+      document.querySelectorAll('.color-dot').forEach(el =>
+        el.classList.toggle('active', el.style.backgroundColor && rgbToHex(el.style.backgroundColor) === s.accent.toLowerCase()));
+    }
+
+    function rgbToHex(rgb) {
+      const m = rgb.match(/\d+/g);
+      if (!m) return '';
+      return '#' + m.slice(0, 3).map(x => Number(x).toString(16).padStart(2, '0')).join('');
+    }
+
+    function setTheme(t) { config.settings.theme = t; applySettings(); saveConfig(); }
+    function toggleDarkLight() { setTheme(config.settings.theme === 'dark' ? 'light' : 'dark'); }
+    function setBtnStyle(st) { config.settings.btnStyle = st; applySettings(); saveConfig(); }
+    function setRadius(r) { config.settings.radius = r; applySettings(); saveConfig(); }
+    function setGridSize(g) { config.settings.gridMin = g; applySettings(); saveConfig(); }
+    function setAccent(hex) { config.settings.accent = hex; applySettings(); saveConfig(); }
+    function setClickFx(fx) { config.settings.clickFx = fx; applySettings(); saveConfig(); }
+    function setSound(on) { config.settings.sound = on; applySettings(); saveConfig(); }
+
+    function setBgPreset(name) {
+      config.settings.bgType = 'preset';
+      config.settings.bgValue = name;
+      applySettings();
+      saveConfig();
+    }
+
+    function updateBgSliders() {
+      config.settings.bgBlur = Number(document.getElementById('range-blur').value);
+      config.settings.overlayOpacity = Number(document.getElementById('range-overlay').value);
+      config.settings.bgFit = document.getElementById('bg-fit-select').value;
+      applySettings();
+      saveConfig();
+    }
+
+    /** Đọc ảnh nền từ máy bằng FileReader -> Base64 */
+    function handleBgUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.size > 3 * 1024 * 1024) {
+        alert('Ảnh này lớn hơn 3MB. Có thể gây đầy localStorage trên một số trình duyệt. Khuyên bạn nên chọn ảnh nhẹ hơn.');
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const oldType = config.settings.bgType;
+        const oldVal = config.settings.bgValue;
+        config.settings.bgType = 'data';
+        config.settings.bgValue = reader.result;
+        if (saveConfig()) {
+          applySettings();
+          showToast('✅ Đã cập nhật ảnh nền từ thiết bị');
+        } else {
+          config.settings.bgType = oldType;
+          config.settings.bgValue = oldVal;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyBgUrl() {
+      const url = document.getElementById('bg-url-input').value.trim();
+      if (!url) return showToast('Vui lòng nhập đường dẫn ảnh!');
+      config.settings.bgType = 'url';
+      config.settings.bgValue = url;
+      applySettings();
+      saveConfig();
+      showToast('✅ Đã áp dụng link ảnh nền');
+    }
+
+    function resetBgDefault() {
+      config.settings.bgType = 'preset';
+      config.settings.bgValue = 'gradient';
+      config.settings.bgBlur = 8;
+      config.settings.overlayOpacity = 35;
+      config.settings.bgFit = 'cover';
+      document.getElementById('bg-url-input').value = '';
+      applySettings();
+      saveConfig();
+      showToast('↺ Đã khôi phục nền mặc định');
+    }
+
+    /* =====================================================================
+       3. HIỂN THỊ LƯỚI ỨNG DỤNG & QUẢN LÝ (THÊM / SỬA / XÓA / SẮP XẾP)
+       ===================================================================== */
+    function renderApps() {
+      const grid = document.getElementById('app-grid');
+      grid.innerHTML = '';
+
+      config.apps.forEach((app, idx) => {
+        const card = document.createElement('div');
+        card.className = 'app-card';
+        card.onclick = (e) => {
+          if (e.target.closest('.card-mini-btn')) return;
+          openAppViewer(app.url);
+        };
+
+        card.innerHTML = `
+          <div class="app-card-top">
+            <div class="app-icon" style="background:${escapeHtml(app.color || '#3b82f6')}">${escapeHtml(app.icon || '📦')}</div>
+            <div class="app-actions">
+              <button class="card-mini-btn" title="Chuyển trái" onclick="moveApp(${idx}, -1)">◀</button>
+              <button class="card-mini-btn" title="Chuyển phải" onclick="moveApp(${idx}, 1)">▶</button>
+              <button class="card-mini-btn" title="Sửa" onclick="openAppModal('${app.id}')">✏️</button>
+              <button class="card-mini-btn" title="Xóa" onclick="deleteApp('${app.id}')">🗑️</button>
+            </div>
+          </div>
+          <div class="app-title">${escapeHtml(app.name)}</div>
+          <div class="app-desc">${escapeHtml(app.desc || 'Không có mô tả')}</div>
+          <div class="app-path">${escapeHtml(app.url)}</div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // Ô chờ (Plug-and-Play) để thêm app mới
+      const slot = document.createElement('div');
+      slot.className = 'app-card slot-card';
+      slot.onclick = () => openAppModal();
+      slot.innerHTML = `
+        <div class="slot-plus">＋</div>
+        <div style="font-weight:700">Ô chờ App mới</div>
+        <div style="font-size:0.78rem;color:var(--text-muted)">Bấm để gắn file HTML hoặc URL</div>
+      `;
+      grid.appendChild(slot);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+
+    function openAppModal(id = '') {
+      const modal = document.getElementById('app-modal');
+      document.getElementById('edit-app-id').value = id;
+      if (id) {
+        const app = config.apps.find(a => a.id === id);
+        if (!app) return;
+        document.getElementById('modal-title').textContent = 'Sửa ứng dụng';
+        document.getElementById('app-name').value = app.name;
+        document.getElementById('app-desc').value = app.desc || '';
+        document.getElementById('app-icon').value = app.icon || '📦';
+        document.getElementById('app-color').value = app.color || '#3b82f6';
+        document.getElementById('app-url').value = app.url;
+      } else {
+        document.getElementById('modal-title').textContent = 'Thêm ứng dụng mới';
+        document.getElementById('app-name').value = '';
+        document.getElementById('app-desc').value = '';
+        document.getElementById('app-icon').value = '📦';
+        document.getElementById('app-color').value = config.settings.accent;
+        document.getElementById('app-url').value = '';
+      }
+      modal.classList.add('open');
+    }
+
+    function closeAppModal() {
+      document.getElementById('app-modal').classList.remove('open');
+    }
+
+    function saveApp() {
+      const id = document.getElementById('edit-app-id').value;
+      const name = document.getElementById('app-name').value.trim();
+      const desc = document.getElementById('app-desc').value.trim();
+      const icon = document.getElementById('app-icon').value.trim() || '📦';
+      const color = document.getElementById('app-color').value;
+      const url = document.getElementById('app-url').value.trim();
+
+      if (!name || !url) {
+        showToast('⚠️ Vui lòng nhập Tên và Đường dẫn!');
+        return;
+      }
+
+      if (id) {
+        const idx = config.apps.findIndex(a => a.id === id);
+        if (idx > -1) config.apps[idx] = { id, name, desc, icon, color, url };
+        showToast('✅ Đã cập nhật ứng dụng');
+      } else {
+        config.apps.push({ id: 'app-' + Date.now(), name, desc, icon, color, url });
+        showToast('✅ Đã thêm ứng dụng mới');
+      }
+      saveConfig();
+      renderApps();
+      closeAppModal();
+    }
+
+    function deleteApp(id) {
+      if (!confirm('Bạn có chắc muốn xóa ứng dụng này khỏi Hub?')) return;
+      config.apps = config.apps.filter(a => a.id !== id);
+      saveConfig();
+      renderApps();
+      showToast('🗑️ Đã xóa ứng dụng');
+    }
+
+    function moveApp(index, direction) {
+      const target = index + direction;
+      if (target < 0 || target >= config.apps.length) return;
+      const temp = config.apps[index];
+      config.apps[index] = config.apps[target];
+      config.apps[target] = temp;
+      saveConfig();
+      renderApps();
+    }
+
+    /* =====================================================================
+       4. XUẤT / NHẬP CẤU HÌNH JSON
+       ===================================================================== */
+    function exportConfig() {
+      const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `app-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('📤 Đã xuất file sao lưu JSON');
+    }
+
+    function importConfig(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed.apps || !Array.isArray(parsed.apps)) throw new Error();
+          config = {
+            apps: parsed.apps,
+            settings: { ...DEFAULT_CONFIG.settings, ...(parsed.settings || {}) }
+          };
+          saveConfig();
+          applySettings();
+          renderApps();
+          showToast('📥 Đã khôi phục cấu hình thành công');
+        } catch (e) {
+          showToast('❌ File JSON không hợp lệ!');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    /* =====================================================================
+       5. KHUNG IFRAME TOÀN MÀN HÌNH
+       ===================================================================== */
+    function openAppViewer(url) {
+      currentAppUrl = url;
+      document.getElementById('app-iframe').src = url;
+      document.getElementById('app-viewer').classList.add('open');
+    }
+    function closeAppViewer() {
+      document.getElementById('app-viewer').classList.remove('open');
+      document.getElementById('app-iframe').src = 'about:blank';
+    }
+    function reloadAppViewer() {
+      const frame = document.getElementById('app-iframe');
+      frame.src = currentAppUrl;
+    }
+    function openAppNewTab() {
+      if (currentAppUrl) window.open(currentAppUrl, '_blank');
+    }
+
+    /* =====================================================================
+       6. HIỆU ỨNG KHI ẤN NÚT & ÂM THANH WEB AUDIO API
+       ===================================================================== */
+    function playClickSound() {
+      if (!config.settings.sound) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(280, audioCtx.currentTime + 0.06);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.065);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.07);
+      } catch (e) {}
+    }
+
+    function triggerClickEffect(el, clientX, clientY) {
+      const fx = config.settings.clickFx;
+      playClickSound();
+
+      if (fx === 'ripple') {
+        const rect = el.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        const ripple = document.createElement('span');
+        ripple.className = 'fx-ripple';
+        ripple.style.width = ripple.style.height = size + 'px';
+        ripple.style.left = (clientX - rect.left - size / 2) + 'px';
+        ripple.style.top = (clientY - rect.top - size / 2) + 'px';
+        el.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 560);
+      } else if (fx === 'bounce') {
+        el.classList.remove('fx-bounce');
+        void el.offsetWidth;
+        el.classList.add('fx-bounce');
+      } else if (fx === 'glow') {
+        el.classList.remove('fx-glow');
+        void el.offsetWidth;
+        el.classList.add('fx-glow');
+      } else if (fx === 'press') {
+        el.classList.remove('fx-press');
+        void el.offsetWidth;
+        el.classList.add('fx-press');
+      } else if (fx === 'particles') {
+        for (let i = 0; i < 10; i++) {
+          const p = document.createElement('span');
+          p.className = 'fx-particle';
+          p.style.left = clientX + 'px';
+          p.style.top = clientY + 'px';
+          const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+          const dist = 34 + Math.random() * 34;
+          document.body.appendChild(p);
+          requestAnimationFrame(() => {
+            p.style.transform = `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px) scale(0)`;
+            p.style.opacity = '0';
+          });
+          setTimeout(() => p.remove(), 580);
+        }
+      }
+    }
+
+    // Lắng nghe click toàn cục cho nút, thẻ app và chip cài đặt
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target.closest('.app-card, .btn, .chip');
+      if (target) triggerClickEffect(target, e.clientX, e.clientY);
+    });
+
+    /* =====================================================================
+       7. TIỆN ÍCH KHÁC (DRAWER, TOAST, KHỞI TẠO)
+       ===================================================================== */
+    function openDrawer() {
+      document.getElementById('theme-drawer').classList.add('open');
+      document.getElementById('drawer-backdrop').classList.add('open');
+    }
+    function closeDrawer() {
+      document.getElementById('theme-drawer').classList.remove('open');
+      document.getElementById('drawer-backdrop').classList.remove('open');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    // Khởi chạy ứng dụng
+    applySettings();
+    renderApps();
+  </script>
+</body>
+</html>
