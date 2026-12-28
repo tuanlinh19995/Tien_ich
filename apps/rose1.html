@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Hoa Hồng Hạt Sáng 3D</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #020102;
+      color: #f6e7e9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overscroll-behavior: none;
+      touch-action: none;
+    }
+
+    #scene {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #scene:active {
+      cursor: grabbing;
+    }
+
+    .hud {
+      position: fixed;
+      left: 50%;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: rgba(20, 8, 12, 0.72);
+      border: 1px solid rgba(255, 110, 130, 0.22);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+      max-width: calc(100vw - 20px);
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hud::-webkit-scrollbar {
+      display: none;
+    }
+
+    .hud.collapsed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 14px);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 130, 145, 0.22);
+      background: rgba(255, 70, 95, 0.12);
+      color: #fdecef;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.1s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 75, 100, 0.24);
+      border-color: rgba(255, 145, 160, 0.45);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: rgba(220, 38, 65, 0.52);
+      border-color: rgba(255, 160, 175, 0.65);
+      color: #ffffff;
+    }
+
+    .toggle-hud {
+      position: fixed;
+      right: max(14px, env(safe-area-inset-right));
+      bottom: max(14px, env(safe-area-inset-bottom));
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 120, 140, 0.26);
+      background: rgba(20, 8, 12, 0.72);
+      color: #f8dfe4;
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      z-index: 10;
+      transition: background 0.18s ease;
+    }
+
+    .toggle-hud:hover {
+      background: rgba(255, 70, 95, 0.28);
+    }
+
+    .hint {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      letter-spacing: 0.2px;
+      color: rgba(255, 220, 226, 0.52);
+      pointer-events: none;
+      text-align: center;
+      white-space: nowrap;
+      transition: opacity 0.8s ease;
+    }
+
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    @media (max-width: 560px) {
+      .hud {
+        left: 10px;
+        right: 54px;
+        transform: none;
+        max-width: none;
+      }
+      .hud.collapsed {
+        transform: translateY(14px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="hint" id="hint">Kéo để xoay 360° • Cuộn / chụm để zoom • Nhấp đúp đặt lại</div>
+
+  <div class="hud" id="hud">
+    <button class="btn" id="btnReplay">Tụ hạt nở</button>
+    <button class="btn active" id="btnAuto">Tự xoay</button>
+    <button class="btn active" id="btnWind">Gió nhẹ</button>
+    <button class="btn" id="btnDensity">Mật độ: Cao</button>
+  </div>
+  <button class="toggle-hud" id="btnToggleHud" title="Ẩn/hiện điều khiển">⋯</button>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const hud = document.getElementById("hud");
+      const hint = document.getElementById("hint");
+      const btnReplay = document.getElementById("btnReplay");
+      const btnAuto = document.getElementById("btnAuto");
+      const btnWind = document.getElementById("btnWind");
+      const btnDensity = document.getElementById("btnDensity");
+      const btnToggleHud = document.getElementById("btnToggleHud");
+
+      // Deterministic PRNG for repeatable natural geometry
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s + 0x6d2b79f5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Clamp utility
+      const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
+
+      // Build cached radial glow sprites (zero shadowBlur overhead)
+      function makeGlowSprite(size, inner, mid, outer) {
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const g = c.getContext("2d");
+        const r = size / 2;
+        const grad = g.createRadialGradient(r, r, 0, r, r, r);
+        grad.addColorStop(0, inner);
+        grad.addColorStop(0.28, mid);
+        grad.addColorStop(0.65, outer);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, size, size);
+        return c;
+      }
+
+      const glowSprites = [
+        // 0: vivid crimson-rose glow
+        makeGlowSprite(28, "rgba(255,215,220,0.95)", "rgba(255,68,88,0.68)", "rgba(180,15,32,0.16)"),
+        // 1: bright scarlet rim sparkle
+        makeGlowSprite(24, "rgba(255,242,232,0.98)", "rgba(255,105,112,0.62)", "rgba(210,20,38,0.12)"),
+        // 2: warm golden-amber inner glow
+        makeGlowSprite(24, "rgba(255,248,215,0.95)", "rgba(255,180,95,0.58)", "rgba(200,70,25,0.12)"),
+        // 3: emerald-lime leaf sparkle
+        makeGlowSprite(24, "rgba(235,255,195,0.95)", "rgba(128,225,75,0.62)", "rgba(32,120,28,0.14)"),
+        // 4: soft white stardust
+        makeGlowSprite(20, "rgba(255,252,248,0.95)", "rgba(255,230,235,0.45)", "rgba(255,160,175,0.06)"),
+        // 5: pale rose ambient bokeh
+        makeGlowSprite(28, "rgba(255,160,178,0.8)", "rgba(220,45,75,0.32)", "rgba(120,10,25,0.03)")
+      ];
+
+      // Precomputed color string helper
+      function rgbStr(r, g, b) {
+        return "rgb(" + (r | 0) + "," + (g | 0) + "," + (b | 0) + ")";
+      }
+
+      // Rose color ramp (deep velvet wine -> rich crimson -> glowing rose-pink rim)
+      function sampleRoseColor(shade, isRim, warmth) {
+        const s = clamp(shade, 0, 1);
+        let r, g, b;
+        if (s < 0.28) {
+          const k = s / 0.28;
+          r = 46 + k * 74;
+          g = 3 + k * 5;
+          b = 8 + k * 9;
+        } else if (s < 0.65) {
+          const k = (s - 0.28) / 0.37;
+          r = 120 + k * 96;
+          g = 8 + k * 20;
+          b = 17 + k * 22;
+        } else {
+          const k = (s - 0.65) / 0.35;
+          r = 216 + k * 39;
+          g = 28 + k * 66;
+          b = 39 + k * 58;
+        }
+        if (isRim) {
+          r = Math.min(255, r + 26);
+          g = Math.min(255, g + 34 + warmth * 20);
+          b = Math.min(255, b + 28 + warmth * 12);
+        }
+        return rgbStr(r, g, b);
+      }
+
+      // Green botanical ramp (deep forest shadow -> emerald -> bright yellow-lime edge)
+      function sampleLeafColor(shade, isVeinOrEdge, blush) {
+        const s = clamp(shade, 0, 1);
+        let r, g, b;
+        if (s < 0.35) {
+          const k = s / 0.35;
+          r = 18 + k * 26;
+          g = 46 + k * 60;
+          b = 16 + k * 14;
+        } else if (s < 0.72) {
+          const k = (s - 0.35) / 0.37;
+          r = 44 + k * 52;
+          g = 106 + k * 76;
+          b = 30 + k * 18;
+        } else {
+          const k = (s - 0.72) / 0.28;
+          r = 96 + k * 96;
+          g = 182 + k * 56;
+          b = 48 + k * 46;
+        }
+        if (isVeinOrEdge) {
+          r = Math.min(255, r + 24);
+          g = Math.min(255, g + 30);
+          b = Math.min(255, b + 14);
+        }
+        if (blush > 0) {
+          r = r * (1 - blush) + 185 * blush;
+          g = g * (1 - blush) + 60 * blush;
+          b = b * (1 - blush) + 52 * blush;
+        }
+        return rgbStr(r, g, b);
+      }
+
+      // Parametric stem curve (t = 0 top inside receptacle -> 1 bottom)
+      function stemCenter(t) {
+        const x = Math.sin(t * Math.PI * 1.15) * 9.5 - t * 6.5;
+        const z = Math.sin(t * Math.PI * 0.92) * 5.0;
+        const y = -16 - t * 150;
+        const r = 6.0 - t * 1.35;
+        return { x, y, z, r };
+      }
+
+      // Obovate rose petal width profile
+      function petalWidth(v) {
+        const base = 0.14 + 0.86 * Math.pow(v, 0.62);
+        const topRound = Math.pow(Math.max(0, 1 - Math.pow(v, 3.35)), 0.44);
+        return Math.min(1, base * topRound * 1.44);
+      }
+
+      // Compute a 3D point on a specific sculpted rose petal
+      function evalPetalPoint(p, u, v) {
+        const w = petalWidth(v);
+        const halfSpan = p.halfSpan;
+        // Twist curls inner bud petals in a natural spiral
+        const spiralTwist = p.twist * Math.pow(v, 1.3);
+        const theta = p.phi + u * halfSpan * w + spiralTwist;
+
+        // Slight edge cupping (inward for inner petals, gentle outer flare on upper outer corners)
+        const cupIn = p.cupDepth * u * u * Math.sin(v * Math.PI * 0.9);
+        const belly = p.belly * Math.sin(v * Math.PI * 0.88) * (0.48 + 0.52 * (1 - u * u));
+
+        // Outward rose lip roll-back
+        const cv = v > p.curlStart ? (v - p.curlStart) / (1 - p.curlStart) : 0;
+        const lipShape = 0.44 + 0.56 * Math.exp(-u * u * 2.2);
+        const curlOut = p.curlOut * Math.pow(cv, 1.92) * lipShape;
+        const curlDown = p.curlDown * Math.pow(cv, 2.15) * (0.52 + 0.48 * (1 - u * u));
+
+        // Tiny classic pointed lip peak at petal center top
+        const tipPoint = p.tipPinch * Math.pow(v, 4.5) * Math.exp(-u * u * 5.2);
+
+        // Organic ruffle along petal margin
+        const ruffle = Math.sin(u * p.ruffleFreq + p.seed) * p.ruffleAmp * Math.pow(v, 1.8) * (0.35 + 0.65 * Math.abs(u));
+
+        const r = Math.max(1.2, p.rBase + v * p.height * Math.sin(p.openAngle) + belly - cupIn + curlOut + ruffle);
+        const y = p.yBase + v * p.height * Math.cos(p.openAngle) - curlDown + tipPoint + ruffle * 0.35;
+
+        return {
+          x: r * Math.cos(theta),
+          y,
+          z: r * Math.sin(theta)
+        };
+      }
+
+      // Density presets
+      const densityModes = [
+        { name: "Vừa", mult: 0.65 },
+        { name: "Cao", mult: 1.0 },
+        { name: "Siêu dày", mult: 1.42 }
+      ];
+      let densityIdx = 1;
+
+      let particles = [];
+      let ambientParticles = [];
+
+      // Normalize light vectors for 360-degree flattering illumination
+      function norm3(x, y, z) {
+        const l = Math.hypot(x, y, z) || 1;
+        return { x: x / l, y: y / l, z: z / l };
+      }
+      const keyLight = norm3(0.45, 0.78, 0.45);
+      const fillLight = norm3(-0.62, 0.38, -0.68);
+
+      function buildRose(mult) {
+        const rng = createRng(20261229);
+        const pts = [];
+        const amb = [];
+
+        const GOLDEN_ANGLE = 2.399963229728653;
+        const numPetals = 34;
+
+        // Helper to push a structured flower/stem particle
+        function addParticle(o) {
+          const scatterAngle = rng() * Math.PI * 2;
+          const scatterDist = 170 + rng() * 250;
+          pts.push({
+            // Final bloomed coordinates
+            tx: o.x,
+            ty: o.y,
+            tz: o.z,
+            // Current animated world coords (initialized for zero GC)
+            wx: o.x,
+            wy: o.y,
+            wz: o.z,
+            // Projected cache
+            sx: 0,
+            sy: 0,
+            pz: 0,
+            ps: 1,
+            // Scattering start position for assembly vortex
+            scx: Math.cos(scatterAngle) * scatterDist,
+            scy: (rng() - 0.45) * 380,
+            scz: Math.sin(scatterAngle) * scatterDist,
+            // Optional petal hinge metadata for unfolding bloom
+            kind: o.kind, // 0=petal, 1=stamen, 2=calyx/sepal, 3=stem/thorn, 4=leaf
+            hx: o.hx || 0,
+            hy: o.hy || 0,
+            hz: o.hz || 0,
+            cosP: o.cosP || 1,
+            sinP: o.sinP || 0,
+            layerT: o.layerT || 0,
+            closeAngle: o.closeAngle || 0,
+            // Visual style
+            color: o.color,
+            size: o.size,
+            alpha: o.alpha,
+            sprite: o.sprite !== undefined ? o.sprite : -1,
+            phase: rng() * Math.PI * 2,
+            twinkleAmp: o.twinkleAmp || 0,
+            swayW: clamp((o.y + 168) / 265, 0, 1) ** 1.75
+          });
+        }
+
+        // 1. Build 34 golden-angle spiraled rose petals
+        for (let i = 0; i < numPetals; i++) {
+          const t = i / (numPetals - 1);
+          const phi = i * GOLDEN_ANGLE + (rng() - 0.5) * 0.11;
+          const p = {
+            phi,
+            rBase: 2.4 + Math.pow(t, 1.25) * 14.5 + i * 0.08,
+            yBase: 35 - Math.pow(t, 1.12) * 14.5,
+            height: 62 + Math.pow(t, 0.72) * 28 + (rng() - 0.5) * 3.5,
+            openAngle: 0.09 + Math.pow(t, 1.26) * 0.78 + (rng() - 0.5) * 0.04,
+            halfSpan: 1.06 - t * 0.25 + (rng() - 0.5) * 0.05,
+            twist: (1 - t * 0.65) * 0.42 * (i % 2 === 0 ? 1 : -1) + (1 - t) * 0.22,
+            belly: 4.5 + Math.pow(t, 0.9) * 13.5,
+            cupDepth: (1 - t) * 3.8 + 1.8,
+            curlStart: 0.56 - t * 0.16,
+            curlOut: 3.5 + Math.pow(t, 1.18) * 17.5 + (rng() - 0.5) * 2.0,
+            curlDown: 1.2 + Math.pow(t, 1.25) * 11.5,
+            tipPinch: 1.5 + t * 5.2,
+            ruffleFreq: 3.5 + rng() * 3.0,
+            ruffleAmp: 0.8 + t * 2.8,
+            seed: rng() * Math.PI * 2
+          };
+
+          const hx = p.rBase * Math.cos(phi) * 0.72;
+          const hy = p.yBase;
+          const hz = p.rBase * Math.sin(phi) * 0.72;
+          const cosP = Math.cos(phi);
+          const sinP = Math.sin(phi);
+          const closeAngle = 0.12 + Math.pow(t, 0.9) * 0.52;
+
+          // Stratified body dots (even surface distribution)
+          const rows = Math.round((13 + t * 7) * Math.sqrt(mult));
+          for (let rv = 0; rv < rows; rv++) {
+            const v = clamp((rv + rng() * 0.85) / rows, 0.02, 0.99);
+            const w = petalWidth(v);
+            const cols = Math.max(4, Math.round((10 + t * 9) * w * Math.sqrt(mult)));
+
+            for (let cu = 0; cu < cols; cu++) {
+              const u = ((cu + rng() * 0.85) / cols) * 2 - 1;
+              const pos = evalPetalPoint(p, u, v);
+
+              // Finite-difference normal for lush velvet shading
+              const du = evalPetalPoint(p, u + 0.03, v);
+              const dv = evalPetalPoint(p, u, Math.min(1, v + 0.03));
+              const ux = du.x - pos.x, uy = du.y - pos.y, uz = du.z - pos.z;
+              const vx = dv.x - pos.x, vy = dv.y - pos.y, vz = dv.z - pos.z;
+              let nx = uy * vz - uz * vy;
+              let ny = uz * vx - ux * vz;
+              let nz = ux * vy - uy * vx;
+              const nl = Math.hypot(nx, ny, nz) || 1;
+              nx /= nl; ny /= nl; nz /= nl;
+              // Ensure outward-facing normal bias
+              if (nx * cosP + nz * sinP < 0) { nx = -nx; ny = -ny; nz = -nz; }
+
+              const dKey = Math.max(0, nx * keyLight.x + ny * keyLight.y + nz * keyLight.z);
+              const dFill = Math.max(0, nx * fillLight.x + ny * fillLight.y + nz * fillLight.z);
+
+              // Deep inner rose pocket darkening + vertical luminance lift
+              const depthShade = 0.22 + t * 0.14;
+              const vertLift = Math.pow(v, 1.18) * 0.56;
+              const curlHighlight = v > p.curlStart ? Math.pow((v - p.curlStart) / (1 - p.curlStart), 1.4) * 0.22 : 0;
+              const shade = depthShade * 0.65 + vertLift + dKey * 0.26 + dFill * 0.16 + curlHighlight + (rng() - 0.5) * 0.12;
+
+              const isSparkle = (v > 0.72 || Math.abs(u) > 0.8) && rng() < 0.13;
+              const j = 0.35;
+              addParticle({
+                x: pos.x + (rng() - 0.5) * j,
+                y: pos.y + (rng() - 0.5) * j,
+                z: pos.z + (rng() - 0.5) * j,
+                kind: 0,
+                hx, hy, hz, cosP, sinP,
+                layerT: t,
+                closeAngle,
+                color: sampleRoseColor(shade, isSparkle, t * 0.5),
+                size: isSparkle ? 1.55 + rng() * 0.85 : 1.1 + rng() * 0.75 + (v > 0.85 ? 0.22 : 0),
+                alpha: 0.78 + Math.min(0.2, shade * 0.24),
+                sprite: isSparkle ? (rng() < 0.22 ? 1 : 0) : -1,
+                twinkleAmp: isSparkle ? 0.45 : 0.08
+              });
+            }
+          }
+
+          // Extra crisp glowing rim particles tracing each petal silhouette
+          const edgeCount = Math.round((44 + t * 34) * mult);
+          for (let e = 0; e < edgeCount; e++) {
+            let u, v;
+            const seg = rng();
+            if (seg < 0.56) {
+              // Upper glowing lip arch
+              u = (rng() * 2 - 1) * 0.99;
+              v = 0.94 + rng() * 0.06;
+            } else if (seg < 0.78) {
+              // Left outer margin
+              v = 0.16 + rng() * 0.84;
+              u = -1 + rng() * 0.08;
+            } else {
+              // Right outer margin
+              v = 0.16 + rng() * 0.84;
+              u = 1 - rng() * 0.08;
+            }
+            const pos = evalPetalPoint(p, u, v);
+            const shade = 0.72 + v * 0.26 + (rng() - 0.3) * 0.18;
+            const isGlint = rng() < 0.24;
+            addParticle({
+              x: pos.x + (rng() - 0.5) * 0.35,
+              y: pos.y + (rng() - 0.5) * 0.35,
+              z: pos.z + (rng() - 0.5) * 0.35,
+              kind: 0,
+              hx, hy, hz, cosP, sinP,
+              layerT: t,
+              closeAngle,
+              color: sampleRoseColor(shade, true, rng() * 0.75),
+              size: isGlint ? 1.7 + rng() * 0.9 : 1.15 + rng() * 0.65,
+              alpha: 0.94,
+              sprite: isGlint ? (rng() < 0.18 ? 2 : 1) : -1,
+              twinkleAmp: isGlint ? 0.55 : 0.18
+            });
+          }
+
+          // Subtle velvet inner radial veins for organic depth
+          const veinLines = 3;
+          for (let vl = 0; vl < veinLines; vl++) {
+            const uBase = (vl - 1) * 0.42;
+            const dots = Math.round(14 * mult);
+            for (let k = 0; k < dots; k++) {
+              const v = 0.18 + (k / dots) * 0.76 + (rng() - 0.5) * 0.02;
+              const u = uBase * (0.55 + 0.45 * v) + Math.sin(v * 4) * 0.04;
+              const pos = evalPetalPoint(p, u, v);
+              const shade = 0.38 + v * 0.48 + (rng() - 0.5) * 0.1;
+              addParticle({
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                kind: 0,
+                hx, hy, hz, cosP, sinP,
+                layerT: t,
+                closeAngle,
+                color: sampleRoseColor(shade, false, 0.2),
+                size: 1.05 + rng() * 0.5,
+                alpha: 0.85,
+                sprite: -1,
+                twinkleAmp: 0.06
+              });
+            }
+          }
+        }
+
+        // 2. Warm golden-crimson heart glow peeking inside the deepest spiral
+        const coreCount = Math.round(190 * mult);
+        for (let i = 0; i < coreCount; i++) {
+          const r = 1.5 + Math.pow(rng(), 0.75) * 10.5;
+          const th = rng() * Math.PI * 2;
+          const y = 52 + rng() * 34;
+          const warm = rng() < 0.55;
+          addParticle({
+            x: r * Math.cos(th),
+            y,
+            z: r * Math.sin(th),
+            kind: 1,
+            color: warm ? rgbStr(255, 198 + rng() * 42, 115 + rng() * 55) : rgbStr(255, 95, 112),
+            size: 1.2 + rng() * 0.9,
+            alpha: 0.88,
+            sprite: warm && rng() < 0.35 ? 2 : 0,
+            twinkleAmp: 0.5
+          });
+        }
+
+        // 3. Receptacle (bulbous green rose cup right beneath the bloom)
+        const cupRows = Math.round(22 * Math.sqrt(mult));
+        for (let ri = 0; ri < cupRows; ri++) {
+          const t = (ri + rng() * 0.7) / cupRows;
+          const y = 26 - t * 44;
+          const r = 6.0 + 18.2 * Math.pow(1 - t, 0.65) * (0.76 + 0.38 * Math.sin(t * Math.PI));
+          const ringDots = Math.max(10, Math.round(r * 2.1 * Math.sqrt(mult)));
+          for (let ci = 0; ci < ringDots; ci++) {
+            const th = (ci / ringDots) * Math.PI * 2 + rng() * 0.14;
+            const nx = Math.cos(th), nz = Math.sin(th);
+            const lit = 0.25 + 0.48 * Math.max(0, nx * keyLight.x + 0.35 * keyLight.y + nz * keyLight.z)
+                      + 0.22 * Math.max(0, nx * fillLight.x + nz * fillLight.z);
+            const topTint = (1 - t) * 0.2;
+            const blush = t < 0.25 && rng() < 0.22 ? 0.35 : 0;
+            addParticle({
+              x: nx * r + (rng() - 0.5) * 0.4,
+              y: y + (rng() - 0.5) * 0.4,
+              z: nz * r + (rng() - 0.5) * 0.4,
+              kind: 2,
+              color: sampleLeafColor(lit + topTint * 0.4, rng() < 0.1, blush),
+              size: 1.15 + rng() * 0.65,
+              alpha: 0.88,
+              sprite: rng() < 0.04 ? 3 : -1,
+              twinkleAmp: 0.12
+            });
+          }
+        }
+
+        // 4. Five curved pointed sepals (lá đài) fanning beneath outer petals
+        const numSepals = 5;
+        for (let si = 0; si < numSepals; si++) {
+          const basePhi = (si / numSepals) * Math.PI * 2 + 0.38 + (rng() - 0.5) * 0.14;
+          const length = 42 + rng() * 14;
+          const droop = 22 + rng() * 12;
+          const rows = Math.round(24 * Math.sqrt(mult));
+
+          for (let rv = 0; rv < rows; rv++) {
+            const v = (rv + rng() * 0.8) / rows;
+            const w = Math.pow(1 - v, 1.32) * (0.48 + 0.52 * Math.sin(Math.min(1, v * 2.2) * Math.PI * 0.5));
+            const maxSpan = 10.5 * w;
+            const cols = Math.max(2, Math.round(maxSpan * 0.85 * Math.sqrt(mult)) + 1);
+            for (let cu = 0; cu < cols; cu++) {
+              const u = cols === 1 ? 0 : (cu / (cols - 1)) * 2 - 1;
+              const r = 17.5 + v * length * 0.86 + Math.sin(v * Math.PI) * 5.0;
+              const y = 17.5 + Math.sin(v * Math.PI * 0.72) * 7.5 - Math.pow(v, 1.65) * droop;
+              const side = u * maxSpan;
+              const px = r * Math.cos(basePhi) - side * Math.sin(basePhi);
+              const pz = r * Math.sin(basePhi) + side * Math.cos(basePhi);
+              const py = y - Math.abs(u) * 2.2 * w;
+              const isEdge = Math.abs(u) > 0.75 || v > 0.82;
+              const shade = 0.28 + v * 0.52 + (isEdge ? 0.2 : 0) + (rng() - 0.5) * 0.12;
+              const isGlint = isEdge && rng() < 0.16;
+              addParticle({
+                x: px, y: py, z: pz,
+                kind: 2,
+                color: sampleLeafColor(shade, isEdge, v > 0.82 && rng() < 0.35 ? 0.45 : 0),
+                size: isGlint ? 1.55 + rng() * 0.6 : 1.1 + rng() * 0.55,
+                alpha: 0.9,
+                sprite: isGlint ? 3 : -1,
+                twinkleAmp: isGlint ? 0.35 : 0.1
+              });
+            }
+          }
+        }
+
+        // 5. Curved graceful stem + thorns
+        const stemRows = Math.round(92 * Math.sqrt(mult));
+        for (let si = 0; si < stemRows; si++) {
+          const t = (si + rng() * 0.7) / stemRows;
+          const sc = stemCenter(t);
+          const ringDots = Math.round((8 + (1 - t) * 3) * Math.sqrt(mult));
+          for (let ci = 0; ci < ringDots; ci++) {
+            const th = (ci / ringDots) * Math.PI * 2 + rng() * 0.3;
+            const nx = Math.cos(th), nz = Math.sin(th);
+            const lit = 0.22 + 0.5 * Math.max(0, nx * keyLight.x + nz * keyLight.z)
+                      + 0.24 * Math.max(0, nx * fillLight.x + nz * fillLight.z);
+            const blush = rng() < 0.08 ? 0.38 : 0;
+            addParticle({
+              x: sc.x + nx * sc.r + (rng() - 0.5) * 0.28,
+              y: sc.y + (rng() - 0.5) * 0.4,
+              z: sc.z + nz * sc.r + (rng() - 0.5) * 0.28,
+              kind: 3,
+              color: sampleLeafColor(lit * 0.92 + 0.06, lit > 0.74, blush),
+              size: 1.05 + rng() * 0.55,
+              alpha: 0.88,
+              sprite: rng() < 0.025 ? 3 : -1,
+              twinkleAmp: 0.08
+            });
+          }
+        }
+
+        // Add 4 small curved rose thorns
+        const thornDefs = [
+          { t: 0.17, angle: 0.6 },
+          { t: 0.38, angle: 3.45 },
+          { t: 0.60, angle: -0.9 },
+          { t: 0.80, angle: 2.2 }
+        ];
+        thornDefs.forEach((td) => {
+          const sc = stemCenter(td.t);
+          const ca = Math.cos(td.angle), sa = Math.sin(td.angle);
+          const steps = Math.round(28 * mult);
+          for (let k = 0; k < steps; k++) {
+            const v = rng();
+            const dist = sc.r - 0.4 + v * 9.5;
+            const spread = (1 - v) * 2.6 * (rng() - 0.5);
+            const drop = Math.pow(v, 1.5) * 4.5;
+            addParticle({
+              x: sc.x + ca * dist - sa * spread,
+              y: sc.y - drop + (1 - v) * (rng() - 0.5) * 2.5,
+              z: sc.z + sa * dist + ca * spread,
+              kind: 3,
+              color: sampleLeafColor(0.32 + v * 0.35, false, 0.52 + v * 0.35),
+              size: 0.95 + rng() * 0.45,
+              alpha: 0.9,
+              sprite: -1,
+              twinkleAmp: 0.05
+            });
+          }
+        });
+
+        // 6. Three compound rose leaf sprays (9 serrated leaflets with veins!)
+        function buildLeaflet(origin, dirX, dirY, dirZ, length, width, droop, roll) {
+          // Construct orthonormal basis for leaflet
+          const fwd = norm3(dirX, dirY, dirZ);
+          const upRef = Math.abs(fwd.y) > 0.9 ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 };
+          let right = norm3(
+            upRef.y * fwd.z - upRef.z * fwd.y,
+            upRef.z * fwd.x - upRef.x * fwd.z,
+            upRef.x * fwd.y - upRef.y * fwd.x
+          );
+          let up = norm3(
+            fwd.y * right.z - fwd.z * right.y,
+            fwd.z * right.x - fwd.x * right.z,
+            fwd.x * right.y - fwd.y * right.x
+          );
+          // Apply gentle roll tilt
+          const cr = Math.cos(roll), sr = Math.sin(roll);
+          const rX = right.x * cr + up.x * sr;
+          const rY = right.y * cr + up.y * sr;
+          const rZ = right.z * cr + up.z * sr;
+          const uX = -right.x * sr + up.x * cr;
+          const uY = -right.y * sr + up.y * cr;
+          const uZ = -right.z * sr + up.z * cr;
+
+          const rows = Math.round(28 * Math.sqrt(mult));
+          for (let rv = 0; rv < rows; rv++) {
+            const v = clamp((rv + rng() * 0.8) / rows, 0.02, 0.99);
+            const f = (v * 9.5) % 1;
+            const saw = f < 0.72 ? f / 0.72 : (1 - f) / 0.28;
+            const serration = v > 0.1 && v < 0.94 ? 1 + saw * 0.1 : 1;
+            const wBase = Math.sin(Math.pow(v, 0.68) * Math.PI) * serration;
+            const halfW = width * 0.5 * wBase;
+            const cols = Math.max(3, Math.round(wBase * 18 * Math.sqrt(mult)));
+
+            for (let cu = 0; cu < cols; cu++) {
+              const u = cols === 1 ? 0 : (cu / (cols - 1)) * 2 - 1;
+              const along = v * length;
+              const across = u * halfW;
+              // Graceful downward arch + central V-fold
+              const lift = -droop * Math.pow(v, 1.85) + Math.abs(u) * wBase * 3.8;
+
+              const px = origin.x + fwd.x * along + rX * across + uX * lift;
+              const py = origin.y + fwd.y * along + rY * across + uY * lift;
+              const pz = origin.z + fwd.z * along + rZ * across + uZ * lift;
+
+              const isMidrib = Math.abs(u) < 0.08;
+              const isEdge = Math.abs(u) > 0.84;
+              // Subtle diagonal lateral veins
+              const veinPhase = (v * 5.2 - Math.abs(u) * 1.45);
+              const isLatVein = !isEdge && Math.abs(veinPhase - Math.round(veinPhase)) < 0.085 && Math.abs(u) > 0.1;
+
+              const shade = 0.24 + v * 0.42 + (isMidrib ? 0.28 : 0) + (isLatVein ? 0.18 : 0)
+                          + (isEdge ? 0.26 : 0) + (rng() - 0.5) * 0.12;
+              const isGlint = (isEdge || isMidrib) && rng() < 0.16;
+              const blush = isEdge && v > 0.65 && rng() < 0.2 ? 0.36 : 0;
+
+              addParticle({
+                x: px + (rng() - 0.5) * 0.32,
+                y: py + (rng() - 0.5) * 0.32,
+                z: pz + (rng() - 0.5) * 0.32,
+                kind: 4,
+                color: sampleLeafColor(shade, isEdge || isMidrib || isLatVein, blush),
+                size: isGlint ? 1.5 + rng() * 0.65 : 1.0 + rng() * 0.52,
+                alpha: isMidrib || isEdge ? 0.94 : 0.82,
+                sprite: isGlint ? 3 : -1,
+                twinkleAmp: isGlint ? 0.4 : 0.09
+              });
+            }
+          }
+
+          // Dense crisp bright serrated margin dots
+          const rimDots = Math.round(38 * mult);
+          for (let e = 0; e < rimDots; e++) {
+            const v = 0.05 + rng() * 0.94;
+            const side = rng() < 0.5 ? -1 : 1;
+            const f = (v * 9.5) % 1;
+            const saw = f < 0.72 ? f / 0.72 : (1 - f) / 0.28;
+            const serration = v > 0.1 && v < 0.94 ? 1 + saw * 0.1 : 1;
+            const wBase = Math.sin(Math.pow(v, 0.68) * Math.PI) * serration;
+            const across = side * width * 0.5 * wBase;
+            const along = v * length;
+            const lift = -droop * Math.pow(v, 1.85) + wBase * 3.8;
+            const px = origin.x + fwd.x * along + rX * across + uX * lift;
+            const py = origin.y + fwd.y * along + rY * across + uY * lift;
+            const pz = origin.z + fwd.z * along + rZ * across + uZ * lift;
+            const isGlint = rng() < 0.22;
+            addParticle({
+              x: px, y: py, z: pz,
+              kind: 4,
+              color: sampleLeafColor(0.76 + v * 0.2, true, v > 0.75 && rng() < 0.25 ? 0.35 : 0),
+              size: isGlint ? 1.65 + rng() * 0.65 : 1.15 + rng() * 0.48,
+              alpha: 0.92,
+              sprite: isGlint ? 3 : -1,
+              twinkleAmp: isGlint ? 0.45 : 0.12
+            });
+          }
+        }
+
+        function buildLeafSpray(tStem, azimuth, scale) {
+          const sc = stemCenter(tStem);
+          const ca = Math.cos(azimuth), sa = Math.sin(azimuth);
+          // Petiole stalk extending outward from stem
+          const pLen = 28 * scale;
+          const stalkDots = Math.round(28 * mult);
+          let tip = { x: sc.x, y: sc.y, z: sc.z };
+
+          for (let k = 0; k <= stalkDots; k++) {
+            const u = k / stalkDots;
+            const r = sc.r * 0.7 + u * pLen;
+            const x = sc.x + ca * r;
+            const y = sc.y + Math.sin(u * Math.PI * 0.6) * 6 * scale - u * 4 * scale;
+            const z = sc.z + sa * r;
+            if (k === stalkDots) tip = { x, y, z };
+            addParticle({
+              x, y, z,
+              kind: 3,
+              color: sampleLeafColor(0.45 + u * 0.25, u > 0.6, 0.15),
+              size: 1.15 + rng() * 0.45,
+              alpha: 0.9,
+              sprite: -1,
+              twinkleAmp: 0.08
+            });
+          }
+
+          // Terminal leaflet
+          buildLeaflet(tip, ca, -0.22, sa, 46 * scale, 26 * scale, 15 * scale, 0.06);
+
+          // Pair of side leaflets slightly back along the petiole
+          const mid = {
+            x: sc.x + ca * (sc.r * 0.7 + pLen * 0.66),
+            y: sc.y + 3 * scale,
+            z: sc.z + sa * (sc.r * 0.7 + pLen * 0.66)
+          };
+          const aL = azimuth + 1.05;
+          const aR = azimuth - 1.05;
+          buildLeaflet(mid, Math.cos(aL), -0.18, Math.sin(aL), 34 * scale, 21 * scale, 12 * scale, -0.2);
+          buildLeaflet(mid, Math.cos(aR), -0.18, Math.sin(aR), 34 * scale, 21 * scale, 12 * scale, 0.2);
+        }
+
+        // Balanced 360-degree arrangement matching classic rose silhouette
+        buildLeafSpray(0.24, 0.28, 1.05);  // Upper right-front
+        buildLeafSpray(0.39, 2.75, 1.08);  // Mid left-front
+        buildLeafSpray(0.56, -1.72, 0.94); // Lower rear-left/right balance
+
+        // 7. Ambient floating stardust / sparkling night sky bokeh
+        const ambCount = Math.round(250 * Math.sqrt(mult));
+        for (let i = 0; i < ambCount; i++) {
+          const rad = 115 + rng() * 270;
+          const th = rng() * Math.PI * 2;
+          const y = (rng() - 0.46) * 410;
+          const choice = rng();
+          let sprite = 4, color = "#fff4f2";
+          if (choice < 0.28) { sprite = 5; color = "#ffb5c2"; }
+          else if (choice < 0.42) { sprite = 2; color = "#ffe7b5"; }
+          else if (choice < 0.50) { sprite = 3; color = "#b8f29e"; }
+          amb.push({
+            baseX: Math.cos(th) * rad,
+            baseY: y,
+            baseZ: Math.sin(th) * rad,
+            driftSpeed: 0.18 + rng() * 0.42,
+            driftAmp: 6 + rng() * 14,
+            phase: rng() * Math.PI * 2,
+            twinkleSpeed: 1.0 + rng() * 2.2,
+            size: 1.0 + rng() * 1.9,
+            alpha: 0.25 + rng() * 0.55,
+            sprite,
+            color
+          });
+        }
+
+        particles = pts;
+        ambientParticles = amb;
+      }
+
+      // View & animation state
+      let width = 0, height = 0, dpr = 1;
+      const defaultYaw = 0.22;
+      const defaultPitch = 0.34;
+      const defaultZoom = 1.0;
+
+      let yaw = defaultYaw, targetYaw = defaultYaw;
+      let pitch = defaultPitch, targetPitch = defaultPitch;
+      let zoom = defaultZoom, targetZoom = defaultZoom;
+
+      let autoRotate = true;
+      let windEnabled = true;
+      let hudCollapsed = false;
+
+      const DURATION = 4500;
+      let animStart = performance.now();
+      let animProgress = 0;
+      let lastTime = performance.now();
+
+      function replayAnimation() {
+        animStart = performance.now();
+        animProgress = 0;
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Controls
+      btnReplay.addEventListener("click", replayAnimation);
+      btnAuto.addEventListener("click", () => {
+        autoRotate = !autoRotate;
+        btnAuto.classList.toggle("active", autoRotate);
+      });
+      btnWind.addEventListener("click", () => {
+        windEnabled = !windEnabled;
+        btnWind.classList.toggle("active", windEnabled);
+      });
+      btnDensity.addEventListener("click", () => {
+        densityIdx = (densityIdx + 1) % densityModes.length;
+        btnDensity.textContent = "Mật độ: " + densityModes[densityIdx].name;
+        buildRose(densityModes[densityIdx].mult);
+      });
+      btnToggleHud.addEventListener("click", () => {
+        hudCollapsed = !hudCollapsed;
+        hud.classList.toggle("collapsed", hudCollapsed);
+        btnToggleHud.textContent = hudCollapsed ? "✦" : "⋯";
+      });
+
+      // Pointer drag (360° orbit) + two-finger pinch zoom
+      const activePointers = new Map();
+      let lastPinchDist = null;
+      let lastTapTime = 0;
+      let hintTimer = setTimeout(() => hint.classList.add("hidden"), 4800);
+
+      function hideHint() {
+        hint.classList.add("hidden");
+        clearTimeout(hintTimer);
+      }
+
+      canvas.addEventListener("pointerdown", (e) => {
+        hideHint();
+        canvas.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        // Double tap reset view
+        if (activePointers.size === 1) {
+          const now = performance.now();
+          if (now - lastTapTime < 280) {
+            targetYaw = defaultYaw;
+            targetPitch = defaultPitch;
+            targetZoom = defaultZoom;
+          }
+          lastTapTime = now;
+        } else if (activePointers.size === 2) {
+          const [a, b] = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        }
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        const prev = activePointers.get(e.pointerId);
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          targetYaw += dx * 0.0072;
+          targetPitch = clamp(targetPitch + dy * 0.0068, -1.25, 1.42);
+        } else if (activePointers.size === 2) {
+          const [a, b] = Array.from(activePointers.values());
+          const dist = Math.hypot(a.x - b.x, a.y - b.y);
+          if (lastPinchDist !== null && lastPinchDist > 1) {
+            targetZoom = clamp(targetZoom * (dist / lastPinchDist), 0.52, 2.5);
+          }
+          lastPinchDist = dist;
+        }
+      });
+
+      function endPointer(e) {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = null;
+      }
+      canvas.addEventListener("pointerup", endPointer);
+      canvas.addEventListener("pointercancel", endPointer);
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        hideHint();
+        const factor = e.deltaY > 0 ? 0.91 : 1.1;
+        targetZoom = clamp(targetZoom * factor, 0.52, 2.5);
+      }, { passive: false });
+
+      window.addEventListener("resize", resize);
+
+      // Smooth cubic easing
+      const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+      const easeInOutSine = (x) => -(Math.cos(Math.PI * x) - 1) / 2;
+
+      function render(now) {
+        const dt = Math.min(0.05, (now - lastTime) * 0.001);
+        lastTime = now;
+        const sec = now * 0.001;
+
+        // Auto orbit pauses gently while dragging
+        if (autoRotate && activePointers.size === 0) {
+          targetYaw += dt * 0.28;
+        }
+        const damp = 1 - Math.exp(-dt * 9.5);
+        yaw += (targetYaw - yaw) * damp;
+        pitch += (targetPitch - pitch) * damp;
+        zoom += (targetZoom - zoom) * damp;
+
+        // Assembly + bloom progress (0..1 over DURATION)
+        if (animProgress < 1) {
+          animProgress = clamp((now - animStart) / DURATION, 0, 1);
+        }
+
+        const cx = width * 0.5;
+        const cy = height * 0.52;
+        const baseScale = Math.min(width, height) * 0.00285;
+        const camDist = 520;
+        const fov = 490 * baseScale * 1.0 * 355 * zoom;
+        // Clean responsive projection constant matching phone & desktop
+        const projK = Math.min(width, height) * 0.96 * zoom;
+        const targetY = -12;
+
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+
+        // Deep dark nocturnal backdrop with subtle warm burgundy radial glow
+        const bgGrad = ctx.createRadialGradient(cx, cy - height * 0.07, 12, cx, cy, Math.max(width, height) * 0.72);
+        bgGrad.addColorStop(0, "rgba(42, 7, 14, 1)");
+        bgGrad.addColorStop(0.32, "rgba(16, 4, 8, 1)");
+        bgGrad.addColorStop(0.75, "rgba(4, 2, 3, 1)");
+        bgGrad.addColorStop(1, "rgba(1, 1, 2, 1)");
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Ambient back bokeh behind rose center
+        const bGlowR = Math.min(width, height) * 0.34 * zoom;
+        const bloomVis = animProgress < 1 ? easeOutCubic(Math.min(1, animProgress * 1.4)) : 1;
+        ctx.globalAlpha = 0.22 * bloomVis;
+        ctx.drawImage(glowSprites[5], cx - bGlowR, cy - height * 0.13 * zoom - bGlowR, bGlowR * 2, bGlowR * 2);
+
+        // Gentle breeze offset
+        const windX = windEnabled ? Math.sin(sec * 0.85) * 4.8 + Math.sin(sec * 1.9) * 1.4 : 0;
+        const windZ = windEnabled ? Math.cos(sec * 0.72) * 3.6 : 0;
+
+        // 1. Draw drifting ambient stardust behind scene
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < ambientParticles.length; i++) {
+          const a = ambientParticles[i];
+          const px = a.baseX + Math.sin(sec * a.driftSpeed + a.phase) * a.driftAmp;
+          const py = a.baseY + Math.cos(sec * a.driftSpeed * 0.8 + a.phase) * a.driftAmp * 0.8 - targetY;
+          const pz = a.baseZ + Math.sin(sec * a.driftSpeed * 0.65 + a.phase * 1.3) * a.driftAmp;
+
+          const x1 = px * cosY + pz * sinY;
+          const z1 = -px * sinY + pz * cosY;
+          const y2 = py * cosP - z1 * sinP;
+          const z2 = py * sinP + z1 * cosP;
+          const dist = camDist - z2;
+          if (dist < 40) continue;
+
+          const sc = projK / dist;
+          const sx = cx + x1 * sc;
+          const sy = cy - y2 * sc;
+          if (sx < -20 || sx > width + 20 || sy < -20 || sy > height + 20) continue;
+
+          const twinkle = 0.45 + 0.55 * Math.sin(sec * a.twinkleSpeed + a.phase);
+          const sz = Math.max(2.2, a.size * sc * 4.8);
+          ctx.globalAlpha = a.alpha * twinkle;
+          ctx.drawImage(glowSprites[a.sprite], sx - sz, sy - sz, sz * 2, sz * 2);
+        }
+
+        // 2. Update & project rose particles
+        const isAnimating = animProgress < 1;
+        let len = particles.length;
+        for (let i = 0; i < len; i++) {
+          const p = particles[i];
+          let wx = p.tx;
+          let wy = p.ty;
+          let wz = p.tz;
+
+          if (isAnimating) {
+            // Stagger stem/leaves early -> petals swirl in & unfurl outward
+            let startOffset = 0;
+            if (p.kind === 3 || p.kind === 4) startOffset = 0.0;
+            else if (p.kind === 2) startOffset = 0.08;
+            else if (p.kind === 1) startOffset = 0.16;
+            else startOffset = 0.14 + p.layerT * 0.2;
+
+            const assembleP = clamp((animProgress - startOffset) / 0.54, 0, 1);
+            const ae = easeOutCubic(assembleP);
+
+            // Petal real-time blooming unfold around base hinge
+            if (p.kind === 0) {
+              const bloomP = clamp((animProgress - 0.34 - (1 - p.layerT) * 0.16) / 0.5, 0, 1);
+              const be = easeInOutSine(bloomP);
+              const alpha = (1 - be) * p.closeAngle;
+              if (alpha > 0.001) {
+                const dx = wx - p.hx;
+                const dy = wy - p.hy;
+                const dz = wz - p.hz;
+                const dr = dx * p.cosP + dz * p.sinP;
+                const dtang = (-dx * p.sinP + dz * p.cosP) * (0.78 + 0.22 * be);
+                const ca = Math.cos(alpha), sa = Math.sin(alpha);
+                const dr2 = dr * ca - dy * sa;
+                const dy2 = dr * sa + dy * ca;
+                wx = p.hx * (0.72 + 0.28 * be) + dr2 * p.cosP - dtang * p.sinP;
+                wy = p.hy + dy2;
+                wz = p.hz * (0.72 + 0.28 * be) + dr2 * p.sinP + dtang * p.cosP;
+              }
+            }
+
+            // Graceful inward spiral swirl during particle gathering
+            if (ae < 1) {
+              const inv = 1 - ae;
+              const swirl = inv * 1.9;
+              const cs = Math.cos(swirl), sn = Math.sin(swirl);
+              const rx = p.scx * cs - p.scz * sn;
+              const rz = p.scx * sn + p.scz * cs;
+              wx = wx * ae + rx * inv;
+              wy = wy * ae + p.scy * inv;
+              wz = wz * ae + rz * inv;
+            }
+          }
+
+          if (windEnabled) {
+            wx += windX * p.swayW;
+            wz += windZ * p.swayW;
+          }
+
+          const y0 = wy - targetY;
+          const x1 = wx * cosY + wz * sinY;
+          const z1 = -wx * sinY + wz * cosY;
+          const y2 = y0 * cosP - z1 * sinP;
+          const z2 = y0 * sinP + z1 * cosP;
+
+          const dist = camDist - z2;
+          if (dist < 30) {
+            p.pz = -99999;
+            continue;
+          }
+          const sc = projK / dist;
+          p.sx = cx + x1 * sc;
+          p.sy = cy - y2 * sc;
+          p.pz = z2;
+          p.ps = sc;
+        }
+
+        // Depth sort back-to-front (Timsort is very fast on frame-coherent z order)
+        particles.sort((a, b) => a.pz - b.pz);
+
+        // 3. Draw velvety depth-sorted particles
+        ctx.globalCompositeOperation = "source-over";
+        for (let i = 0; i < len; i++) {
+          const p = particles[i];
+          if (p.pz < -90000) continue;
+          const sx = p.sx;
+          const sy = p.sy;
+          if (sx < -16 || sx > width + 16 || sy < -16 || sy > height + 16) continue;
+
+          const sz = Math.max(1.0, p.size * p.ps * 0.92);
+          const tw = p.twinkleAmp > 0 ? 1 + p.twinkleAmp * Math.sin(sec * 2.8 + p.phase) : 1;
+          ctx.globalAlpha = clamp(p.alpha * (0.85 + 0.15 * tw), 0.18, 1);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
+        }
+
+        // 4. Additive sparkling rim & dew highlight pass
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < len; i++) {
+          const p = particles[i];
+          if (p.sprite < 0 || p.pz < -90000) continue;
+          const sx = p.sx;
+          const sy = p.sy;
+          if (sx < -24 || sx > width + 24 || sy < -24 || sy > height + 24) continue;
+
+          const tw = 0.52 + 0.48 * Math.sin(sec * 3.1 + p.phase);
+          if (tw < 0.25) continue;
+          const gSize = Math.max(3.6, p.size * p.ps * 4.4) * (0.78 + tw * 0.35);
+          ctx.globalAlpha = clamp(tw * 0.72 * bloomVis, 0.08, 0.85);
+          ctx.drawImage(glowSprites[p.sprite], sx - gSize * 0.5, sy - gSize * 0.5, gSize, gSize);
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      resize();
+      buildRose(densityModes[densityIdx].mult);
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
