@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hoa hồng nơ-ron 3D</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#05030d;color:#f4eefa;font:14px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#p{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));width:min(290px,calc(100% - 16px));box-sizing:border-box;background:#150f28d9;border:1px solid #ffffff22;border-radius:14px;padding:11px 14px}
+summary{cursor:pointer;font-weight:600}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:9px 0}
+input[type=range]{width:160px}
+button{width:48%;padding:10px;border:0;border-radius:8px;background:#d92c66;color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<details id="p" open><summary>Tùy chỉnh hoa</summary>
+<label>Độ nở<input id="bloom" type="range" min="0" max="1" step="0.005" value="0"></label>
+<label>Màu hoa<input id="col" type="color" value="#d9103f"></label>
+<label>Màu nơ-ron<input id="ncol" type="color" value="#38d9ff"></label>
+<label>Độ trong suốt<input id="tr" type="range" min="0" max="0.85" step="0.01" value="0"></label>
+<label>Phát sáng<input id="glow" type="range" min="0" max="2" step="0.05" value="0.7"></label>
+<label>Mạng nơ-ron<input id="net" type="range" min="0" max="1.5" step="0.05" value="0.6"></label>
+<button id="play">Tạm dừng</button> <button id="exp">Xuất GLB</button>
+</details>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+const T=THREE,$=id=>document.getElementById(id),V=(x,y,z)=>new T.Vector3(x,y,z);
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.75));document.body.prepend(R.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0x05030d);
+const cam=new T.PerspectiveCamera(42,1,.1,100);cam.position.set(0,4.4,8.5);
+let ctl;
+if(T.OrbitControls){ctl=new T.OrbitControls(cam,R.domElement);ctl.target.set(0,-.8,0);ctl.enableDamping=true;ctl.autoRotate=true;ctl.autoRotateSpeed=.7}else cam.lookAt(0,-.8,0);
+scene.add(new T.HemisphereLight(0xcdd8ff,0x1a0a20,.6));
+[[0xfff1e6,.75,3,6,4],[0x8294ff,.4,-4,2,-5]].forEach(([c,i,x,y,z])=>{const l=new T.DirectionalLight(c,i);l.position.set(x,y,z);scene.add(l)});
+
+// Gân lá/cánh dạng sợi thần kinh
+function veins(bg,fg,k){
+ const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+ g.fillStyle=bg;g.fillRect(0,0,512,512);g.strokeStyle=fg;g.lineCap='round';
+ let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ (function br(x,y,a,l,w,n){
+  const X=x+Math.sin(a)*l,Y=y-Math.cos(a)*l;
+  g.lineWidth=w*k;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo((x+X)/2+(rnd()-.5)*24,(y+Y)/2,X,Y);g.stroke();
+  if(n){br(X,Y,a-.12-rnd()*.35,l*.83,w*.72,n-1);br(X,Y,a+.12+rnd()*.35,l*.83,w*.72,n-1)}
+ })(256,512,0,130,5,6);
+ return new T.CanvasTexture(c);
+}
+const std=o=>new T.MeshStandardMaterial(o);
+const petalMat=std({map:veins('#fff','#d5bfc5',1),emissiveMap:veins('#2b2b2b','#eee',.35),vertexColors:true,side:T.DoubleSide,roughness:.55});
+const leafMat=std({color:0x2b7a38,map:veins('#fff','#bbb',1),emissive:0x35d98a,emissiveMap:veins('#181818','#fff',.4),vertexColors:true,side:T.DoubleSide,roughness:.6});
+const sepalMat=std({color:0x3b7d30,emissive:0x123f1c,vertexColors:true,side:T.DoubleSide,roughness:.7});
+const stemMat=std({color:0x2f6b2a,emissive:0x0e3d1e,roughness:.7});
+const thornMat=std({color:0x8a4630,emissive:0x2a0f08});
+
+function grid(nu,nv,shade){
+ const g=new T.BufferGeometry(),uv=[],col=[],ix=[];
+ for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){uv.push(i/nu,j/nv);const k=shade(i/nu*2-1,j/nv);col.push(k,k,k)}
+ for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){const a=i*(nv+1)+j,b=a+nv+1;ix.push(a,b,a+1,b,b+1,a+1)}
+ g.setAttribute('position',new T.BufferAttribute(new Float32Array((nu+1)*(nv+1)*3),3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+ g.setIndex(ix);return g;
+}
+const NU=16,NV=18;
+function blade(o,out){
+ for(let i=0;i<=NU;i++){
+  const s=i/NU*2-1,kv=o.kv?o.kv(s):1;let r=o.r,y=o.y;
+  for(let j=0;j<=NV;j++){
+   const v=j/NV*kv,th=o.th(v),w=o.w(v),a=o.phi+s*w/Math.max(r,o.min),f=o.off(s,v,w),q=r-Math.cos(th)*f;
+   out.set([Math.cos(a)*q,y+Math.sin(th)*f,Math.sin(a)*q],(i*(NV+1)+j)*3);
+   r+=Math.sin(th)*o.L*kv/NV;y+=Math.cos(th)*o.L*kv/NV;
+  }
+ }
+}
+const N=36;
+const petal=i=>bl=>{
+ const t=i/(N-1),x=Math.min(1,Math.max(0,bl*1.5-(1-t)*.5)),b=x*x*(3-2*x),W=.42+.68*t,base=.22+1.13*t,top=-.3+2.05*t**1.5;
+ return{phi:i*2.39996,L:1+1.1*t,r:.04+.13*t,y:-.14*t,min:.35+.2*t,
+  kv:s=>1-.22*s**4-.045*Math.exp(-25*s*s),
+  th:v=>{const c=.75+.15*t-(1.35+.1*t)*v;return c+(base+(top-base)*v*v-c)*b},
+  w:v=>W*Math.sqrt(Math.max(0,1-((v-.62)/.66)**2)),
+  off:(s,v,w)=>s*s*w*.17-b*t*v**3*(.3*s*s+.1)+Math.sin(s*7+i)*.045*v**3+Math.sin(s*17+i*3)*.012*v**4}
+};
+const sepal=i=>bl=>{const b=Math.min(1,bl*2.5);return{phi:i*1.2566+.3,L:1.65,r:.27,y:-.22,min:.3,
+ th:v=>(1-b)*(1-1.18*v)+b*(1.65+1.1*v),w:v=>.24*Math.sin(Math.PI*(.2+.8*v)),off:(s,v,w)=>s*s*w*.35}};
+
+const rose=new T.Group();rose.name='HoaHong';scene.add(rose);
+const add=(geo,mat,name,p=rose)=>{const m=new T.Mesh(geo,mat);m.name=name;p.add(m);return m};
+const parts=[];
+for(let i=0;i<N;i++){const t=i/(N-1);parts.push([add(grid(NU,NV,(s,v)=>(.34+.7*v**.7+.16*s**4*v)*(.78+.22*t)),petalMat,'canh'+i),petal(i)])}
+for(let i=0;i<5;i++)parts.push([add(grid(NU,NV,(s,v)=>.7+.3*v),sepalMat,'dai'+i),sepal(i)]);
+
+const curve=new T.CatmullRomCurve3([V(0,-.2,0),V(.12,-1.7,.04),V(-.12,-3.3,0),V(.05,-5,0)]);
+add(new T.TubeGeometry(curve,60,.085,10),stemMat,'than');
+const hip=add(new T.SphereGeometry(.24,20,14),stemMat,'de');hip.position.y=-.3;hip.scale.y=1.25;
+const cone=new T.ConeGeometry(.04,.2,8).translate(0,.1,0);
+for(let i=0;i<9;i++){const m=add(cone,thornMat,'gai'+i),a=i*2.4,d=V(Math.cos(a),-.35,Math.sin(a)).normalize();m.position.copy(curve.getPoint(.14+i*.095)).addScaledVector(d,.07);m.quaternion.setFromUnitVectors(V(0,1,0),d)}
+function leaflet(len){
+ const g=grid(8,42,(s,v)=>.72+.28*Math.abs(s)),p=g.attributes.position;
+ for(let i=0;i<=8;i++)for(let j=0;j<=42;j++){const s=i/4-1,v=j/42,w=len*.34*Math.sin(Math.PI*v**.75)*(i%8?1:1+.16*(v*13%1-.5));p.setXYZ(i*43+j,s*w,Math.abs(s)*w*.28-v*v*len*.18,v*len)}
+ g.computeVertexNormals();return g;
+}
+[[.27,.5,1.1],[.5,3.6,1.2],[.76,1.9,.95]].forEach(([u,a,sc],n)=>{
+ const g=new T.Group();g.name='la'+n;g.position.copy(curve.getPoint(u));g.rotation.y=a;g.scale.setScalar(sc);rose.add(g);
+ const tw=new T.CatmullRomCurve3([V(0,0,0),V(0,.35,.6),V(0,.42,1.35)]);
+ add(new T.TubeGeometry(tw,16,.026,6),stemMat,'cuong'+n,g);
+ [[1,0,1],[.66,1,.75],[.66,-1,.75],[.34,1,.6],[.34,-1,.6]].forEach(([q,side,l],k)=>{const m=add(leaflet(l),leafMat,'la'+n+'_'+k,g);m.position.copy(tw.getPoint(q));m.rotation.y=side*1.15});
+});
+
+// Mạng nơ-ron phủ trên bề mặt cành, lá, đài và cánh
+function netTexture(){
+ const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+ g.fillStyle='#000';g.fillRect(0,0,512,512);g.lineCap='round';g.globalCompositeOperation='lighter';
+ let s=11;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+ const P=Array.from({length:64},(_,i)=>[(i%8+rnd()*.85)*64,((i/8|0)+rnd()*.85)*64]);
+ const wrap=f=>{for(const x of[-512,0,512])for(const y of[-512,0,512])f(x,y)};
+ P.forEach((a,i)=>{
+  P.forEach((b,j)=>{
+   let dx=b[0]-a[0],dy=b[1]-a[1];dx-=Math.round(dx/512)*512;dy-=Math.round(dy/512)*512;
+   if(j<=i||Math.hypot(dx,dy)>92)return;
+   const mx=dx/2+(rnd()-.5)*40,my=dy/2+(rnd()-.5)*40;
+   wrap((x,y)=>{for(const[w,o]of[[11,.06],[4,.14],[1.4,.7]]){g.lineWidth=w;g.strokeStyle=`rgba(255,255,255,${o})`;g.beginPath();g.moveTo(a[0]+x,a[1]+y);g.quadraticCurveTo(a[0]+x+mx,a[1]+y+my,a[0]+x+dx,a[1]+y+dy);g.stroke()}});
+  });
+  wrap((x,y)=>{const r=g.createRadialGradient(a[0]+x,a[1]+y,0,a[0]+x,a[1]+y,10);r.addColorStop(0,'#fff');r.addColorStop(1,'#0000');g.fillStyle=r;g.beginPath();g.arc(a[0]+x,a[1]+y,10,0,7);g.fill()});
+ });
+ const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;return t;
+}
+const netT=netTexture();
+const uni={uNet:{value:netT},uNC:{value:new T.Color()},uK:{value:.6},uTime:{value:0}};
+// vật liệu: [lặp ngang, lặp dọc, độ đậm]
+const netted=new Map([[petalMat,[1,1,.55]],[leafMat,[.6,1.2,.8]],[sepalMat,[.6,1.2,.8]],[stemMat,[6,1,1]]]);
+netted.forEach(([rx,ry,gain],mat)=>{
+ mat.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,uni,{uRep:{value:new T.Vector2(rx,ry)},uG:{value:gain}});
+  sh.vertexShader='varying vec2 vN;varying vec3 vW;\n'+sh.vertexShader.replace('#include <fog_vertex>','#include <fog_vertex>\nvN=uv;vW=(modelMatrix*vec4(transformed,1.)).xyz;');
+  sh.fragmentShader='uniform sampler2D uNet;uniform vec3 uNC;uniform vec2 uRep;uniform float uK,uG,uTime;varying vec2 vN;varying vec3 vW;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=uNC*texture2D(uNet,vN*uRep).r*uK*uG*(.65+.35*sin(vW.y*3.+length(vW.xz)*2.-uTime*2.2));');
+ };
+});
+
+let comp,glowPass;
+if(T.UnrealBloomPass){comp=new T.EffectComposer(R);comp.addPass(new T.RenderPass(scene,cam));glowPass=new T.UnrealBloomPass(new T.Vector2(256,256),.7,.5,.3);comp.addPass(glowPass)}
+
+function paint(){
+ const c=new T.Color($('col').value),n=new T.Color($('ncol').value),o=1-$('tr').value,g=+$('glow').value;
+ petalMat.color.copy(c);petalMat.emissive.copy(c);petalMat.emissiveIntensity=.25+.55*g;petalMat.opacity=o;
+ if(petalMat.transparent!==o<1){petalMat.transparent=o<1;petalMat.needsUpdate=true}
+ petalMat.depthWrite=o>.75;leafMat.emissiveIntensity=.15+.4*g;
+ uni.uNC.value.copy(n);uni.uK.value=$('net').value*(.7+.4*g);
+ if(glowPass)glowPass.strength=g;
+}
+['col','ncol','tr','glow','net'].forEach(id=>$(id).oninput=paint);paint();
+
+let bl=0,drawn=-1,playing=true,last=0;
+const label=()=>$('play').textContent=playing?'Tạm dừng':bl>=1?'Nở lại':'Tiếp tục nở';
+$('bloom').oninput=e=>{bl=+e.target.value;playing=false;label()};
+$('play').onclick=()=>{if(bl>=1){bl=0;playing=true}else playing=!playing;label()};
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h);if(comp)comp.setSize(w,h);cam.aspect=w/h;cam.fov=w<h?62:42;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();if(innerWidth<600)$('p').open=false;
+
+$('exp').onclick=()=>{
+ if(!T.GLTFExporter)return alert('Chưa tải được bộ xuất GLB, hãy kiểm tra mạng.');
+ const root=new T.Group();root.name='HoaHongNoRon';const copy=rose.clone(true);root.add(copy);
+ const keys=[0,.25,.5,.75,1],at=f=>[1,2,3,4].map(k=>Math.max(0,1-Math.abs(f*4-k))),tracks=[];
+ parts.forEach(([m,spec])=>{
+  const gs=keys.map(k=>{const g=m.geometry.clone();blade(spec(k),g.attributes.position.array);g.computeVertexNormals();return g}),g=gs[0],o=copy.getObjectByName(m.name);
+  g.morphAttributes.position=gs.slice(1).map(x=>x.attributes.position);
+  g.morphAttributes.normal=gs.slice(1).map(x=>x.attributes.normal);
+  o.geometry=g;o.updateMorphTargets();o.morphTargetInfluences=at(bl);
+  tracks.push(new T.NumberKeyframeTrack(m.name+'.morphTargetInfluences',keys.map(k=>k*6),keys.flatMap(k=>at(k))));
+ });
+ // Gắn mạng nơ-ron vào vật liệu và đổi màu sang linear cho đúng chuẩn glTF
+ const mats=new Map(),k=+$('net').value;
+ root.traverse(o=>{
+  if(!o.material)return;
+  if(!mats.has(o.material)){
+   const m=o.material.clone(),n=netted.get(o.material);
+   if(n&&k){const t=netT.clone();t.repeat.set(n[0],n[1]);t.needsUpdate=true;m.emissiveMap=t;m.emissive.copy(uni.uNC.value);m.emissiveIntensity=Math.min(1,k*n[2])}
+   m.color.convertSRGBToLinear();m.emissive.convertSRGBToLinear();mats.set(o.material,m);
+  }
+  o.material=mats.get(o.material);
+  if(o.geometry.attributes.color){const g=o.geometry.clone(),a=g.attributes.color.array;for(let i=0;i<a.length;i++)a[i]=Math.min(1,a[i])**2.2;o.geometry=g}
+ });
+ new T.GLTFExporter().parse(root,buf=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'model/gltf-binary'}));a.download='hoa-hong-noron.glb';a.click();
+ },{binary:true,animations:[new T.AnimationClip('no-hoa',6,tracks)]});
+};
+
+function frame(ms){
+ requestAnimationFrame(frame);
+ const dt=Math.min(.05,(ms-last)/1000||0);last=ms;
+ if(playing){bl=Math.min(1,bl+dt/10);$('bloom').value=bl;if(bl>=1){playing=false;label()}}
+ if(bl!==drawn){parts.forEach(([m,spec])=>{const g=m.geometry;blade(spec(bl),g.attributes.position.array);g.attributes.position.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere()});drawn=bl}
+ uni.uTime.value=ms/1000;
+ if(ctl)ctl.update();
+ comp?comp.render():R.render(scene,cam);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
