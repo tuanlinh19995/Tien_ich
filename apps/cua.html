@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thanh Cua Chà Bá 3D</title>
+<meta name="claude:search" content="A 3D scene of a giant crab stick (surimi, thanh cua) on a plate, drizzled with mayonnaise and sesame, with a tiny person for scale. Drag to rotate and pinch or scroll to zoom. The page is in Vietnamese.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#ffe9a8;--bg2:#ff9d6c;--ink:#8a1606;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg1:#6b2c17;--bg2:#1c0a06;--ink:#ffdcc4;color-scheme:dark}}
+:root[data-theme="dark"]{--bg1:#6b2c17;--bg2:#1c0a06;--ink:#ffdcc4;color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:radial-gradient(circle at 50% 50%,var(--bg1),var(--bg2)) fixed;font-family:'Baloo 2',system-ui,sans-serif;color:var(--ink)}
+canvas{position:fixed;inset:0;touch-action:none}
+header,footer{position:fixed;left:0;right:0;text-align:center;pointer-events:none;z-index:1;font-weight:600}
+header{top:0;padding:calc(env(safe-area-inset-top,0px) + 16px) 12px 0}
+h1{margin:0;font-size:clamp(30px,8vw,60px);font-weight:800;line-height:1.2}
+p{margin:0;font-size:18px}
+footer{bottom:0;padding:0 12px calc(env(safe-area-inset-bottom,0px) + 16px)}
+</style>
+</head>
+<body>
+<header><h1>Thanh cua chà bá</h1><p>Ngon mlem mlem 🤤</p></header>
+<footer>Kéo để xoay, chụm hoặc cuộn để phóng to</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const T=THREE, scene=new T.Scene();
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.body.appendChild(renderer.domElement);
+const camera=new T.PerspectiveCamera(40,1,.1,200);
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize); resize();
+const d=16*Math.max(1,.95/camera.aspect);
+camera.position.set(.45*d,.5*d,.74*d);
+const controls=new T.OrbitControls(camera,renderer.domElement);
+Object.assign(controls,{enableDamping:true,enablePan:false,minDistance:7,maxDistance:55,maxPolarAngle:1.5,autoRotateSpeed:1.4,
+  autoRotate:!matchMedia('(prefers-reduced-motion: reduce)').matches});
+controls.target.set(0,1,0);
+
+/* Đèn */
+scene.add(new T.HemisphereLight(0xffffff,0x995544,.55));
+const sun=new T.DirectionalLight(0xfff0dd,.55);
+sun.position.set(6,14,8); sun.castShadow=true; sun.shadow.bias=-.001;
+sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9});
+scene.add(sun);
+const back=new T.DirectionalLight(0xffffff,.3); back.position.set(-8,5,-9); scene.add(back);
+
+/* Đồ nghề */
+const gloss=o=>new T.MeshPhysicalMaterial(Object.assign({roughness:.3,clearcoat:.8,clearcoatRoughness:.15},o));
+function add(geo,mat,x=0,y=0,z=0,parent=scene){
+  const m=new T.Mesh(geo,mat); m.position.set(x,y,z);
+  m.castShadow=m.receiveShadow=true; parent.add(m); return m;
+}
+function canvasTex(size,draw){
+  const c=document.createElement('canvas'); c.width=c.height=size; draw(c.getContext('2d'));
+  const t=new T.CanvasTexture(c); t.anisotropy=8; return t;
+}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* Hình dáng thanh cua: tiết diện bo vuông, có thớ dọc */
+const L=9, RY=1.3, RZ=1.55, E=.72;
+function surf(u,v,t,s=1){
+  const a=u*Math.PI*2, x=(v-.5)*L, c=Math.cos(a), n=Math.sin(a);
+  const k=s*(1+.022*Math.sin(a*27+2*Math.sin(x*1.3))+.01*Math.sin(a*63+x*2))*(1-.06*Math.pow(Math.abs(2*v-1),18));
+  t.set(x, Math.sign(c)*Math.pow(Math.abs(c),E)*RY*k, Math.sign(n)*Math.pow(Math.abs(n),E)*RZ*k);
+}
+
+/* Lớp vỏ đỏ cam + ruột trắng */
+const skin=canvasTex(1024,g=>{
+  g.fillStyle='#fdeedd'; g.fillRect(0,0,1024,1024);
+  g.fillStyle='#e8361c';
+  [[0,235],[1024,789]].forEach(([from,edge])=>{
+    g.beginPath(); g.moveTo(from,0);
+    for(let y=0;y<=1024;y+=32) g.lineTo(edge+rnd(-8,8),y);
+    g.lineTo(from,1024); g.fill();
+  });
+  for(let i=0;i<1500;i++){
+    const x=rnd(0,1024), y=rnd(-200,1024), red=x<235||x>789;
+    g.strokeStyle=red?(i%2?'rgba(255,135,70,.5)':'rgba(140,8,0,.3)'):(i%2?'rgba(220,180,150,.5)':'rgba(255,255,255,.85)');
+    g.lineWidth=rnd(1,4); g.beginPath(); g.moveTo(x,y);
+    g.quadraticCurveTo(x+rnd(-10,10),y+100,x+rnd(-5,5),y+rnd(120,320)); g.stroke();
+  }
+});
+
+/* Mặt cắt cuộn xoắn */
+const cut=canvasTex(512,g=>{
+  g.fillStyle='#fff3e6'; g.fillRect(0,0,512,512);
+  g.strokeStyle='rgba(205,160,128,.75)'; g.lineWidth=4; g.beginPath();
+  for(let a=0;a<38;a+=.1){const r=a*6.6+rnd(-2,2); g.lineTo(256+Math.cos(a)*r*1.12,256+Math.sin(a)*r*.92);}
+  g.stroke();
+  for(let i=0;i<2500;i++){g.fillStyle=i%2?'#fff':'rgba(220,185,160,.35)'; g.fillRect(rnd(0,512),rnd(0,512),rnd(2,6),rnd(2,6));}
+  g.strokeStyle='#e8361c'; g.lineWidth=30; g.lineCap='round'; g.beginPath();
+  const t=new T.Vector3();
+  for(let u=-.23;u<=.23;u+=.005){surf((u+1)%1,.5,t,.96); g.lineTo((.5+t.z/3.4)*512,(.5-t.y/3.4)*512);}
+  g.stroke();
+});
+
+const crab=new T.Group(); crab.position.y=RY+.03; scene.add(crab);
+add(new T.ParametricGeometry(surf,240,140),gloss({map:skin,bumpMap:skin,bumpScale:.035}),0,0,0,crab);
+[0,1].forEach(v=>{
+  const g=new T.ParametricGeometry((u,r,t)=>{surf(u,v,t); t.y*=r; t.z*=r;},240,8);
+  const p=g.attributes.position, uv=g.attributes.uv, nm=g.attributes.normal;
+  for(let i=0;i<p.count;i++){uv.setXY(i,.5+p.getZ(i)/3.4,.5+p.getY(i)/3.4); nm.setXYZ(i,-1,0,0);}
+  add(g,gloss({map:cut,side:T.DoubleSide,roughness:.5}),0,0,0,crab);
+});
+
+/* Sốt mayonnaise zíc zắc */
+const pts=[];
+for(let x=-3.8;x<=3.8;x+=.05){
+  const z=Math.sin(x*4.2)*.85;
+  pts.push(new T.Vector3(x,RY*Math.pow(1-Math.pow(Math.abs(z)/RZ,2/E),E/2)+.07,z));
+}
+const mayo=gloss({color:0xffeb8f,roughness:.2});
+add(new T.TubeGeometry(new T.CatmullRomCurve3(pts),400,.11,10),mayo,0,0,0,crab);
+[pts[0],pts[pts.length-1]].forEach(p=>add(new T.SphereGeometry(.11,12,12),mayo,p.x,p.y,p.z,crab));
+
+/* Mè rang */
+const sesame=gloss({color:0xf0c974});
+for(let i=0;i<90;i++){
+  const t=new T.Vector3(); surf((rnd(-.16,.16)+1)%1,rnd(.05,.95),t,1.02);
+  const m=add(new T.SphereGeometry(.07,8,8),sesame,t.x,t.y,t.z,crab);
+  m.scale.set(1.5,.5,.9); m.rotation.y=rnd(0,3);
+}
+
+/* Dĩa */
+add(new T.CylinderGeometry(6.4,5.2,.4,96),gloss({color:0xe6ecf2}),0,-.2,0);
+add(new T.TorusGeometry(6.2,.14,12,96),gloss({color:0x2668b0}),0,.02,0).rotation.x=Math.PI/2;
+
+/* Người tí hon cầm nĩa, để thấy thanh cua to cỡ nào */
+const guy=new T.Group(); guy.position.set(3,0,3.5); scene.add(guy);
+const shirt=gloss({color:0x1f6fd6}), face=gloss({color:0xf1c39a}), dark=gloss({color:0x333844});
+add(new T.CylinderGeometry(.17,.23,.5,16),shirt,0,.65,0,guy);
+add(new T.SphereGeometry(.22,20,20),face,0,1.11,0,guy);
+[-.09,.09].forEach(x=>add(new T.CylinderGeometry(.06,.06,.42,8),dark,x,.21,0,guy));
+add(new T.CylinderGeometry(.025,.025,1.4,8),dark,.36,.75,0,guy);
+add(new T.BoxGeometry(.2,.04,.04),dark,.36,1.45,0,guy);
+[-.08,0,.08].forEach(x=>add(new T.CylinderGeometry(.018,.018,.25,6),dark,.36+x,1.58,0,guy));
+
+(function loop(){requestAnimationFrame(loop); controls.update(); renderer.render(scene,camera);})();
+</script>
+</body>
+</html>
